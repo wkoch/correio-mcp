@@ -1,6 +1,6 @@
 # Correio MCP — plano de implementação
 
-Data: 2026-09-11. Estado: implementação iniciada; P1 concluída; P2–P12 pendentes.
+Data: 2026-09-11. Estado: implementação iniciada; P1 e implementação P2 concluídas; teste real Keychain e P3–P12 pendentes.
 
 ## 1. Objetivo e entrega
 
@@ -52,7 +52,7 @@ Referência: conta + pasta + UIDVALIDITY + UID. Message-ID auxilia busca de conv
 
 ## 5. Chaves do macOS e configuração
 
-Cadastro pelo terminal local com entrada de senha sem eco. Nenhuma ferramenta MCP recebe ou retorna senha. Usar item de senha genérica do Keychain, service `correio-mcp`, account igual ao identificador estável do perfil. Preferir binding Go para Security.framework, encapsulado e testável; evitar senha em argumentos de subprocessos, arquivo temporário, variável de ambiente ou log.
+Cadastro pelo terminal local com entrada de senha sem eco. Nenhuma ferramenta MCP recebe ou retorna senha. Usar item de senha genérica do Keychain, service `correio-mcp`, account igual ao identificador estável do perfil. P2 implementa binding cgo próprio para Security.framework, encapsulado e testável, sem dependência Go externa; evitar senha em argumentos de subprocessos, arquivo temporário, variável de ambiente ou log.
 
 Configuração guarda apenas servidor, porta, usuário de login explícito, endereço de e-mail e referência do item. Perfil Expresso sugere `expresso.pr.gov.br:993`; não remover domínio automaticamente para outros provedores. Confirmar usuário de login no cadastro. TLS valida certificado e hostname, sem opção de ignorar certificado na configuração de produção.
 

@@ -2,7 +2,7 @@
 
 Servidor MCP local em Go para organizar e-mails IMAP pelo chat, com senha no Chaves do macOS. Primeiro perfil: Expresso CELEPAR.
 
-**Estado:** P1 implementada e testada: configuração sem segredos, limites e referências IMAP completas. CLI, Keychain, conexão IMAP e servidor MCP ainda pendentes.
+**Estado:** P1 e implementação P2 concluídas: configuração sem segredos, limites, referências IMAP completas e adapter nativo para Keychain. CLI, conexão IMAP e servidor MCP ainda pendentes. O teste real do Keychain ainda não foi executado.
 
 - [Plano detalhado](PLAN.md)
 - [Andamento e pendências](docs/history.html)
@@ -22,7 +22,7 @@ go vet ./...
 go build ./...
 ```
 
-O módulo usa somente a biblioteca padrão nesta etapa. Ainda não há executável.
+O módulo não possui dependências Go externas. O adapter Keychain exige macOS, cgo e as ferramentas de desenvolvimento da Apple. Ainda não há executável. Veja [credenciais e teste local optativo](docs/credentials.md).
 
 [Configuração sintética de exemplo](examples/config.json): o login é preservado explicitamente; `credential_ref` deve ser igual ao `id` da conta. Nunca inclua senha no JSON. Campos desconhecidos são rejeitados e o documento tem limite de 1 MiB. Limites omitidos recebem os padrões: página 50, máximo 200, corpo 64 KiB e lote 200; valores explícitos devem ser positivos e não exceder esses tetos. O tamanho padrão da página pode ser ajustado até o máximo configurado.
 
