@@ -28,3 +28,22 @@ type SearchPage struct {
 	Limit      int              `json:"limit"`
 	DateBasis  string           `json:"date_basis"`
 }
+
+// Attachment describes server MIME metadata; no attachment bytes are downloaded.
+type Attachment struct {
+	Part         string `json:"part"`
+	Filename     string `json:"filename"`
+	MediaType    string `json:"media_type"`
+	EncodedBytes int64  `json:"encoded_bytes"`
+	ContentID    string `json:"content_id,omitempty"`
+}
+
+type MessageContent struct {
+	MessageSummary
+	Body        string       `json:"body"`
+	MediaType   string       `json:"media_type"`
+	BodyLimit   int          `json:"body_limit"`
+	Truncated   bool         `json:"truncated"`
+	Untrusted   bool         `json:"untrusted"`
+	Attachments []Attachment `json:"attachments"`
+}
