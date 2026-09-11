@@ -1,0 +1,34 @@
+# MCP de leitura — P6
+
+`internal/mcpserver.New` cria o servidor com configuração validada e um `Reader`; o adapter `*imap.Inspector` satisfaz essa interface. `Run` usa o transporte stdio oficial. A aplicação mantém uma instância do adapter para preservar cursores e serialização por conta. Ainda não há executável nem cadastro de contas: composição da CLI e instruções de instalação permanecem na P10.
+
+SDK oficial fixado em `github.com/modelcontextprotocol/go-sdk v1.7.0` (Go mínimo 1.25.0, compatível com o módulo 1.25.4). Schemas são inferidos e validados por `github.com/google/jsonschema-go v0.4.3`, também usado pelo SDK. Versões transitivas e checksums estão em go.mod/go.sum. A atualização de x/sync e x/sys foi exigida pelo SDK; revisão de vulnerabilidades está prevista na P11.
+
+## Ferramentas
+
+| Nome | Argumentos | Dados retornados |
+|---|---|---|
+| `account_status` | `account_id` | diagnóstico TLS/login e capabilities anunciadas |
+| `list_folders` | `account_id`, `cursor?`, `limit?` | pastas, delimitadores, seleção e próxima página |
+| `search_messages` | `account_id`, `folder`, filtros opcionais `since`, `before`, `from`, `to`, `subject`, `flags`, `not_flags`, `cursor`, `limit` | referências e cabeçalhos, sem corpo |
+| `get_message` | `account_id`, `reference`, `body_limit?` | uma apresentação textual, anexos como metadados e truncamento |
+
+`reference` contém `account_id`, `folder`, `uid_validity` e `uid`. A conta externa deve coincidir com a referência. Datas são dias de INTERNALDATE: início inclusivo, fim exclusivo, YYYY-MM-DD. Conta é um identificador local, nunca host/usuário/senha enviados pelo chat. Nenhuma ferramenta recebe senha.
+
+Todas anunciam `readOnlyHint=true`. Schemas rejeitam campos extras e publicam os tetos da configuração. Zero ou omissão de limite usa o padrão configurado; valores negativos ou maiores que o teto são rejeitados. Strings, datas, flags e referências recebem validação antes da chamada ao adapter. O teto de argumentos é 16 KiB após o SDK decodificar a requisição. Até quatro handlers executam simultaneamente por servidor; o tempo de espera e execução tem prazo de 30 segundos. O adapter conserva seu timeout e exclusão por conta. Chamadas síncronas ao Keychain ainda podem aguardar interação nativa, conforme docs/credentials.md.
+
+## Resultados e erros
+
+Resultados têm `structuredContent` e uma cópia JSON em `content` para clientes sem suporte a conteúdo estruturado. Sucesso retorna `{"data": ...}`; falha retorna `{"error":{"code":"...","message":"..."}}` com `isError=true`. O schema exige exatamente um dos dois campos. A saída é validada antes do envio.
+
+Códigos: `invalid_input`, `account_not_found`, `invalid_cursor`, `stale_reference`, `message_not_found`, `invalid_mime`, `read_limit`, `authentication_failed`, `tls_failed`, `credentials_unavailable`, `canceled`, `timeout`, `read_failed`, `internal_error`. Ferramenta desconhecida é erro do protocolo, tratado pelo SDK. Cancelamento pode ser observado pelo cliente como erro local de contexto, em vez de resultado de ferramenta.
+
+O registro usa `Server.AddTool` de baixo nível para substituir detalhes de erros de schema por mensagens estáticas. Validação de entrada e saída permanece explícita. Erros do backend não são reproduzidos; nenhum logger de protocolo é instalado, e diagnósticos internos do SDK são descartados para evitar eco de dados do cliente. stdout fica reservado ao protocolo. Instruções do servidor identificam conteúdo de e-mail e metadados como dados não confiáveis; não autorizam ações.
+
+O SDK gerencia negociação, lifecycle, transporte, cancelamento e erros JSON-RPC. O limite de argumentos não é um limite de alocação do transporte: o SDK decodifica a mensagem antes do handler. Revisão de limites de requisição e diagnósticos operacionais permanece na P11. Este servidor é local stdio, sem endpoint HTTP ou autenticação remota; o processo cliente autorizado pelo usuário acessa as contas configuradas.
+
+## Evidência
+
+RED observado com `New`/`Run` ausentes; depois schema não publicava o limite configurado. GREEN: cliente oficial inicia subprocesso de teste, negocia initialize, lista exatamente quatro ferramentas, chama todas, verifica schemas/resultados, limites, entradas inválidas, campos de senha rejeitados, falhas redigidas, ferramenta desconhecida, stdout compatível e stderr vazio. Fechamento por EOF termina o subprocesso normalmente. Cancelamento é testado por cliente SDK e transporte em memória, com confirmação de chegada ao backend. O subprocesso usa o mesmo `Run` de produção com backend sintético; não substitui aceite com IMAP real.
+
+`go test -race ./...`, `go vet ./...` e `go build ./...` aprovados. Aviso conhecido do linker Apple LC_DYSYMTAB permanece sem falha. Não houve acesso ao Keychain real ou ao Expresso.

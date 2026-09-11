@@ -2,10 +2,11 @@
 
 Servidor MCP local em Go para organizar e-mails IMAP pelo chat, com senha no Chaves do macOS. Primeiro perfil: Expresso CELEPAR.
 
-**Estado:** P1–P5 implementadas: configuração, referências IMAP, adapter Keychain, diagnóstico TLS, pastas, pesquisa paginada e leitura MIME limitada com metadados de anexos. CLI e servidor MCP ainda pendentes. Keychain real e Expresso ainda não validados.
+**Estado:** P1–P6 implementadas: configuração, referências IMAP, adapter Keychain, diagnóstico TLS, pastas, pesquisa paginada e leitura MIME limitada com metadados de anexos. Servidor MCP de leitura implementado e testado por subprocesso stdio; CLI ainda pendente. Keychain real e Expresso ainda não validados.
 
 - [Plano detalhado](PLAN.md)
 - [Andamento e pendências](docs/history.html)
+- [Contratos MCP e evidência de testes](docs/mcp.md)
 
 Repositório Git local independente. Remoto: https://github.com/wkoch/correio-mcp
 

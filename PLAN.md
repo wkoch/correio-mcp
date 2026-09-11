@@ -1,6 +1,6 @@
 # Correio MCP — plano de implementação
 
-Data: 2026-09-11. Estado: implementação iniciada; P1–P5 implementadas; teste real Keychain e P6–P12 pendentes.
+Data: 2026-09-11. Estado: implementação iniciada; P1–P6 implementadas; teste real Keychain e P7–P12 pendentes.
 
 ## 1. Objetivo e entrega
 
@@ -27,7 +27,7 @@ Fora da primeira versão: SMTP, exclusão permanente, remoção de pastas, agend
 - `internal/journal`: planos, idempotência, resultados e recuperação.
 - `testdata`: mensagens sintéticas; `docs`: operação e histórico humano.
 
-Usar SDK oficial `modelcontextprotocol/go-sdk`. P3 avaliou a estável `emersion/go-imap v1.2.1` e adotou `emersion/go-imap/v2 v2.0.0-beta.8`, pois permite impedir logs brutos desde a construção do cliente. Exceção à preferência por versão estável registrada em `docs/imap.md`; APIs de conexão testadas localmente. `go-message v0.18.2` e go-sasl estão fixados como dependências transitivas em go.mod/go.sum, sem atualização automática; parsing MIME será validado em P5. O código antigo é referência de comportamento, não um pacote a copiar integralmente. Verificar Go mínimo exigido antes de fixar toolchain; Go local observado e mínimo inicial do módulo: 1.25.4. P1 usa somente a biblioteca padrão; dependências externas serão avaliadas e fixadas nas etapas que as utilizam.
+P6 usa SDK oficial `modelcontextprotocol/go-sdk v1.7.0`, com schemas por `google/jsonschema-go v0.4.3`; veja `docs/mcp.md`. P3 avaliou a estável `emersion/go-imap v1.2.1` e adotou `emersion/go-imap/v2 v2.0.0-beta.8`, pois permite impedir logs brutos desde a construção do cliente. Exceção à preferência por versão estável registrada em `docs/imap.md`; APIs de conexão testadas localmente. `go-message v0.18.2` e go-sasl estão fixados como dependências transitivas em go.mod/go.sum, sem atualização automática; parsing MIME será validado em P5. O código antigo é referência de comportamento, não um pacote a copiar integralmente. Verificar Go mínimo exigido antes de fixar toolchain; Go local observado e mínimo inicial do módulo: 1.25.4. P1 usa somente a biblioteca padrão; dependências externas serão avaliadas e fixadas nas etapas que as utilizam.
 
 Transporte inicial stdio: stdout exclusivamente MCP; logs redigidos em stderr. SDK trata negociação/lifecycle/JSON-RPC; testar por cliente real do SDK. Sem servidor HTTP exposto. Cada conexão IMAP tem uso serializado, timeout, cancelamento e fechamento definidos; limitar concorrência por conta.
 

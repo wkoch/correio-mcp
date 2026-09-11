@@ -320,3 +320,15 @@ func (s *Inspector) SearchMessages(ctx context.Context, a config.Account, q Sear
 	}
 	return out, nil
 }
+
+// Validate checks a search before a transport or credential store is accessed.
+func (q SearchQuery) Validate() error {
+	if _, err := pageLimit(q.Limit); err != nil {
+		return err
+	}
+	if len(q.Cursor) > 2048 {
+		return ErrCursor
+	}
+	_, err := searchCriteria(q)
+	return err
+}
