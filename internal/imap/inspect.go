@@ -47,6 +47,7 @@ type Inspector struct {
 	mu        sync.Mutex
 	gates     map[string]*accountGate
 	cursorKey [32]byte
+	writes    map[string]*writeRecord
 }
 
 func NewInspector(secrets credentials.SecretStore, options Options) (*Inspector, error) {

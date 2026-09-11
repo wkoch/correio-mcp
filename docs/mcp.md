@@ -1,4 +1,4 @@
-# MCP de leitura — P6
+# MCP — P6/P7
 
 `internal/mcpserver.New` cria o servidor com configuração validada e um `Reader`; o adapter `*imap.Inspector` satisfaz essa interface. `Run` usa o transporte stdio oficial. A aplicação mantém uma instância do adapter para preservar cursores e serialização por conta. Ainda não há executável nem cadastro de contas: composição da CLI e instruções de instalação permanecem na P10.
 
@@ -15,7 +15,7 @@ SDK oficial fixado em `github.com/modelcontextprotocol/go-sdk v1.7.0` (Go mínim
 
 `reference` contém `account_id`, `folder`, `uid_validity` e `uid`. A conta externa deve coincidir com a referência. Datas são dias de INTERNALDATE: início inclusivo, fim exclusivo, YYYY-MM-DD. Conta é um identificador local, nunca host/usuário/senha enviados pelo chat. Nenhuma ferramenta recebe senha.
 
-Todas anunciam `readOnlyHint=true`. Schemas rejeitam campos extras e publicam os tetos da configuração. Zero ou omissão de limite usa o padrão configurado; valores negativos ou maiores que o teto são rejeitados. Strings, datas, flags e referências recebem validação antes da chamada ao adapter. O teto de argumentos é 16 KiB após o SDK decodificar a requisição. Até quatro handlers executam simultaneamente por servidor; o tempo de espera e execução tem prazo de 30 segundos. O adapter conserva seu timeout e exclusão por conta. Chamadas síncronas ao Keychain ainda podem aguardar interação nativa, conforme docs/credentials.md.
+As quatro ferramentas de leitura anunciam `readOnlyHint=true`. P7 adiciona duas ferramentas de escrita quando o backend implementa Writer, conforme docs/writes.md; elas anunciam readOnlyHint=false. Schemas rejeitam campos extras e publicam os tetos da configuração. Zero ou omissão de limite usa o padrão configurado; valores negativos ou maiores que o teto são rejeitados. Strings, datas, flags e referências recebem validação antes da chamada ao adapter. O teto de argumentos é 16 KiB após o SDK decodificar a requisição. Até quatro handlers executam simultaneamente por servidor; o tempo de espera e execução tem prazo de 30 segundos. O adapter conserva seu timeout e exclusão por conta. Chamadas síncronas ao Keychain ainda podem aguardar interação nativa, conforme docs/credentials.md.
 
 ## Resultados e erros
 
@@ -32,3 +32,7 @@ O SDK gerencia negociação, lifecycle, transporte, cancelamento e erros JSON-RP
 RED observado com `New`/`Run` ausentes; depois schema não publicava o limite configurado. GREEN: cliente oficial inicia subprocesso de teste, negocia initialize, lista exatamente quatro ferramentas, chama todas, verifica schemas/resultados, limites, entradas inválidas, campos de senha rejeitados, falhas redigidas, ferramenta desconhecida, stdout compatível e stderr vazio. Fechamento por EOF termina o subprocesso normalmente. Cancelamento é testado por cliente SDK e transporte em memória, com confirmação de chegada ao backend. O subprocesso usa o mesmo `Run` de produção com backend sintético; não substitui aceite com IMAP real.
 
 `go test -race ./...`, `go vet ./...` e `go build ./...` aprovados. Aviso conhecido do linker Apple LC_DYSYMTAB permanece sem falha. Não houve acesso ao Keychain real ou ao Expresso.
+
+## Escritas da P7
+
+Com `*imap.Inspector`, também são anunciadas `create_folder` (account_id, folder, operation_id) e `set_flags` (account_id, operation_id, references, add/remove). Schemas limitam lote e flags; o mesmo semáforo e prazo dos handlers de leitura são aplicados. CREATE anuncia destructiveHint=false; alteração de flags anuncia destructiveHint=true. Resultados por operação/item são descritos em docs/writes.md. Novos erros: operation_conflict e operation_limit. Repetição é protegida somente durante a vida da instância; persistência está pendente na P8. O teste original de quatro ferramentas usa backend de leitura; um segundo subprocesso valida as seis com backend de escrita sintético.
