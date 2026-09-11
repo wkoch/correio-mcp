@@ -2,7 +2,7 @@
 
 Servidor MCP local em Go para organizar e-mails IMAP pelo chat, com senha no Chaves do macOS. Primeiro perfil: Expresso CELEPAR.
 
-**Estado:** P1–P3 implementadas: configuração, referências IMAP, adapter Keychain e diagnóstico IMAP com TLS, autenticação e cancelamento. CLI, leitura de mensagens e servidor MCP ainda pendentes. Keychain real e Expresso ainda não validados.
+**Estado:** P1–P4 implementadas: configuração, referências IMAP, adapter Keychain, diagnóstico TLS, pastas e pesquisa paginada com cabeçalhos. CLI, leitura de corpos MIME e servidor MCP ainda pendentes. Keychain real e Expresso ainda não validados.
 
 - [Plano detalhado](PLAN.md)
 - [Andamento e pendências](docs/history.html)

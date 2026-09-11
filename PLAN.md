@@ -1,6 +1,6 @@
 # Correio MCP — plano de implementação
 
-Data: 2026-09-11. Estado: implementação iniciada; P1–P3 implementadas; teste real Keychain e P4–P12 pendentes.
+Data: 2026-09-11. Estado: implementação iniciada; P1–P4 implementadas; teste real Keychain e P5–P12 pendentes.
 
 ## 1. Objetivo e entrega
 

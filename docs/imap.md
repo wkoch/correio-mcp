@@ -33,4 +33,19 @@ go vet ./...
 go build ./...
 ```
 
-É necessário permitir a abertura de portas locais para os testes. Nenhum teste desta etapa acessa o Keychain real ou o Expresso. Leitura de pastas e mensagens permanece para P4/P5; movimentação e recuperação permanecem para P7–P9. A verificação de vulnerabilidades da cadeia de dependências ainda está prevista para P11.
+É necessário permitir a abertura de portas locais para os testes. Nenhum teste desta etapa acessa o Keychain real ou o Expresso. Leitura de corpos MIME permanece para P5; movimentação e recuperação permanecem para P7–P9. A verificação de vulnerabilidades da cadeia de dependências ainda está prevista para P11.
+
+
+## P4 — pastas e pesquisa
+
+`Inspector.ListFolders` e `Inspector.SearchMessages` reutilizam autenticação, TLS, exclusão por conta, timeout e fechamento da P3. Ainda são APIs internas; CLI e ferramentas MCP permanecem pendentes.
+
+- `LIST` preserva nome Unicode decodificado, delimitador (vazio para NIL), atributos e indicação de pasta selecionável. Ordenação por nome. Como LIST básico não oferece paginação no servidor, cada chamada lê novamente a lista, com teto de 10.000 pastas e 1 MiB de nomes/atributos; mudanças no conjunto invalidam o cursor.
+- Pesquisa seleciona a pasta com `EXAMINE`, executa `UID SEARCH` e `UID FETCH` apenas de UID, ENVELOPE e FLAGS. Não solicita corpos, não altera flags e não executa CLOSE/EXPUNGE. BODY.PEEK será usado para corpos na P5.
+- Filtros combinados por AND: remetente, destinatário, assunto, flags presentes/ausentes e intervalo de INTERNALDATE. Datas `YYYY-MM-DD`: início inclusivo e fim exclusivo, granularidade de dia do servidor. Cabeçalhos retornados incluem assunto, Message-ID, From, To e Date do ENVELOPE; Date do cabeçalho não é a data usada pelo filtro.
+- Página padrão 50, teto 200; chamadas internas aceitam limite explícito. A camada MCP deverá aplicar também os limites inferiores configurados pelo usuário. Pesquisa percorre janelas de até 4.096 UIDs, valida os intervalos retornados antes de expandi-los e busca cabeçalhos somente da página. Mailboxes muito esparsas podem atingir o timeout; nesse caso nenhum resultado parcial é apresentado como sucesso.
+- Cursores autenticados por HMAC, limitados a 2 KiB e vinculados ao perfil completo e à consulta. A chave fica apenas na instância do adapter: reinício ou troca de instância invalida cursores. Na pesquisa, UIDVALIDITY precisa permanecer igual; UIDNEXT ausente ou inválido impede a leitura segura. O teto de UID é fixado na primeira página para não incorporar mensagens novas durante a navegação.
+- A paginação não é um snapshot transacional: exclusões e mudanças de flags externas podem alterar resultados, produzir página curta ou vazia. UIDs já percorridos não são repetidos; mensagens removidas entre SEARCH e FETCH são omitidas. Nomes de pasta são usados exatamente como informados.
+- Limites de página/janela não são uma garantia absoluta de memória contra um servidor malicioso: a biblioteca decodifica ENVELOPE e respostas de protocolo antes da validação da aplicação. Revisão adicional de parsing e limites permanece na P5/P11. Erros de comando são genéricos, sem eco do texto do servidor.
+
+Evidência: RED observado com ListFolders/SearchMessages e contratos ausentes. GREEN em servidor TLS sintético com Unicode, delimitador NIL, Noselect, páginas sucessivas, respostas vazias/inválidas, filtros no protocolo, referências entre pastas, flags preservadas e cursores adulterados, de outra conta/consulta ou com UIDVALIDITY alterado. Testes completos com race, vet e build aprovados. O aviso conhecido LC_DYSYMTAB do linker Apple continua sem falha. Nenhum acesso ao Keychain real ou ao Expresso.

@@ -3,6 +3,7 @@ package imap
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
@@ -40,11 +41,12 @@ type accountGate struct {
 // access. Separate accounts can progress independently; each probe owns a fresh
 // connection and releases it before returning.
 type Inspector struct {
-	secrets credentials.SecretStore
-	timeout time.Duration
-	rootCAs *x509.CertPool // private injection for synthetic TLS tests only
-	mu      sync.Mutex
-	gates   map[string]*accountGate
+	secrets   credentials.SecretStore
+	timeout   time.Duration
+	rootCAs   *x509.CertPool // private injection for synthetic TLS tests only
+	mu        sync.Mutex
+	gates     map[string]*accountGate
+	cursorKey [32]byte
 }
 
 func NewInspector(secrets credentials.SecretStore, options Options) (*Inspector, error) {
@@ -57,7 +59,11 @@ func NewInspector(secrets credentials.SecretStore, options Options) (*Inspector,
 	if options.Timeout == 0 {
 		options.Timeout = 30 * time.Second
 	}
-	return &Inspector{secrets: secrets, timeout: options.Timeout, gates: make(map[string]*accountGate)}, nil
+	s := &Inspector{secrets: secrets, timeout: options.Timeout, gates: make(map[string]*accountGate)}
+	if _, err := rand.Read(s.cursorKey[:]); err != nil {
+		return nil, errors.New("cursor key unavailable")
+	}
+	return s, nil
 }
 
 func (s *Inspector) acquire(ctx context.Context, id string) (func(), error) {
@@ -90,6 +96,10 @@ func (s *Inspector) acquire(ctx context.Context, id string) (func(), error) {
 // calls are synchronous and may require a local system dialog; their return is
 // checked against the context before any network activity starts.
 func (s *Inspector) Inspect(ctx context.Context, a config.Account) (mail.AccountStatus, error) {
+	return s.withSession(ctx, a, nil)
+}
+
+func (s *Inspector) withSession(ctx context.Context, a config.Account, use func(context.Context, *imapclient.Client) error) (mail.AccountStatus, error) {
 	empty := mail.AccountStatus{}
 	if err := a.Validate(); err != nil {
 		return empty, err
@@ -177,6 +187,11 @@ func (s *Inspector) Inspect(ctx context.Context, a config.Account) (mail.Account
 			status.UIDMoveAdvertised = true
 		case "UIDPLUS":
 			status.UIDPlusAdvertised = true
+		}
+	}
+	if use != nil {
+		if err := use(ctx, client); err != nil {
+			return empty, err
 		}
 	}
 	if err := client.Logout().Wait(); err != nil {
