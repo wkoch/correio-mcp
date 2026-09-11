@@ -10,60 +10,93 @@ import (
 	protocol "github.com/emersion/go-imap/v2"
 	"github.com/emersion/go-imap/v2/imapclient"
 	"github.com/wkoch/correio-mcp/internal/config"
+	"github.com/wkoch/correio-mcp/internal/journal"
 	"github.com/wkoch/correio-mcp/internal/mail"
 )
 
-var ErrOperationConflict = errors.New("operation id reused with different arguments")
-var ErrOperationLimit = errors.New("in-memory operation capacity reached")
+var ErrOperationConflict = journal.ErrConflict
+var ErrJournalRequired = errors.New("durable journal is required for writes")
+var ErrOperationUncertain = errors.New("operation interrupted; reconciliation required")
 
-// P7 only: process-local replay protection, replaced by durable storage in P8.
-// Never evict an uncertain operation and silently execute it again.
-type writeRecord struct {
-	fingerprint string
-	done        chan struct{}
-	result      []byte
-	err         error
-}
-
-func replayWrite[T any](ctx context.Context, s *Inspector, account, operation string, args any, run func() (T, error)) (T, error) {
+func replayWrite[T any](ctx context.Context, s *Inspector, account, operation, kind string, args, intent any, run func() (T, error)) (T, error) {
 	var zero T
-	if err := ctx.Err(); err != nil {
+	if s.journal == nil {
+		return zero, ErrJournalRequired
+	}
+	raw, err := json.Marshal(intent)
+	if err != nil {
+		return zero, journal.ErrInvalid
+	}
+	r, err := s.journal.Execute(ctx, journal.Spec{AccountID: account, ID: operation, Kind: kind, Fingerprint: digest(args), Intent: raw}, func() journal.Outcome {
+		out, err := run()
+		if err != nil {
+			return journal.Outcome{State: "failed", ErrorCode: writeErrorCode(err)}
+		}
+		raw, err := json.Marshal(out)
+		if err != nil {
+			return journal.Outcome{State: "uncertain", ErrorCode: "encoding_failed"}
+		}
+		state := "succeeded"
+		switch v := any(out).(type) {
+		case mail.FolderResult:
+			if v.Status == "uncertain" {
+				state = "uncertain"
+			} else if v.Status == "failed" {
+				state = "failed"
+			}
+		case mail.FlagsResult:
+			for _, item := range v.Items {
+				if item.Status == "uncertain" {
+					state = "uncertain"
+					break
+				}
+				if item.Status == "failed" || item.Status == "not_attempted" {
+					state = "failed"
+				}
+			}
+		}
+		return journal.Outcome{State: state, Result: raw}
+	})
+	if err != nil {
 		return zero, err
 	}
-	key := account + "/" + operation
-	fingerprint := digest(args)
-	s.mu.Lock()
-	if old := s.writes[key]; old != nil {
-		s.mu.Unlock()
-		if old.fingerprint != fingerprint {
-			return zero, ErrOperationConflict
+	if len(r.Result) == 0 {
+		if r.State == "uncertain" || r.State == "running" {
+			return zero, ErrOperationUncertain
 		}
-		select {
-		case <-old.done:
-		case <-ctx.Done():
-			return zero, ctx.Err()
+		return zero, writeError(r.ErrorCode)
+	}
+	var out T
+	if json.Unmarshal(r.Result, &out) != nil {
+		return zero, journal.ErrStorage
+	}
+	return out, nil
+}
+
+var writeErrors = []struct {
+	code string
+	err  error
+}{
+	{"canceled", context.Canceled}, {"timeout", context.DeadlineExceeded},
+	{"tls", ErrTLS}, {"connection", ErrConnection}, {"authentication", ErrAuthentication},
+	{"protocol", ErrProtocol}, {"credentials", ErrCredentials}, {"read", ErrRead}, {"read_limit", ErrReadLimit},
+}
+
+func writeErrorCode(err error) string {
+	for _, entry := range writeErrors {
+		if errors.Is(err, entry.err) {
+			return entry.code
 		}
-		var out T
-		if old.result != nil {
-			_ = json.Unmarshal(old.result, &out)
+	}
+	return "read"
+}
+func writeError(code string) error {
+	for _, entry := range writeErrors {
+		if entry.code == code {
+			return entry.err
 		}
-		return out, old.err
 	}
-	if len(s.writes) >= 1024 {
-		s.mu.Unlock()
-		return zero, ErrOperationLimit
-	}
-	if s.writes == nil {
-		s.writes = make(map[string]*writeRecord)
-	}
-	rec := &writeRecord{fingerprint: fingerprint, done: make(chan struct{})}
-	s.writes[key] = rec
-	s.mu.Unlock()
-	out, err := run()
-	rec.result, _ = json.Marshal(out)
-	rec.err = err
-	close(rec.done)
-	return out, err
+	return ErrRead
 }
 
 func (s *Inspector) CreateFolder(ctx context.Context, a config.Account, folder, operationID string) (mail.FolderResult, error) {
@@ -77,7 +110,9 @@ func (s *Inspector) CreateFolder(ctx context.Context, a config.Account, folder, 
 		Account      config.Account
 		Kind, Folder string
 	}{a, "create_folder", folder}
-	return replayWrite(ctx, s, a.ID, operationID, args, func() (mail.FolderResult, error) {
+	return replayWrite(ctx, s, a.ID, operationID, "create_folder", args, struct {
+		Folder string `json:"folder"`
+	}{folder}, func() (mail.FolderResult, error) {
 		out := mail.FolderResult{AccountID: a.ID, Folder: folder, OperationID: operationID}
 		attempted := false
 		_, err := s.withSession(ctx, a, func(ctx context.Context, c *imapclient.Client) error {
@@ -179,13 +214,23 @@ func (s *Inspector) SetFlags(ctx context.Context, a config.Account, q mail.FlagC
 		Kind    string
 		Change  mail.FlagChange
 	}{a, "set_flags", q}
-	return replayWrite(ctx, s, a.ID, q.OperationID, args, func() (mail.FlagsResult, error) {
+	return replayWrite(ctx, s, a.ID, q.OperationID, "set_flags", args, q, func() (mail.FlagsResult, error) {
 		out := mail.FlagsResult{OperationID: q.OperationID, Items: make([]mail.FlagResult, len(q.References))}
 		for i, ref := range q.References {
 			out.Items[i] = mail.FlagResult{Reference: ref, Status: "not_attempted", Code: "interrupted", Flags: []string{}}
 		}
+		checkpoint := func() error {
+			raw, err := json.Marshal(out)
+			if err != nil {
+				return journal.ErrStorage
+			}
+			return s.journal.Checkpoint(a.ID, q.OperationID, raw)
+		}
 		_, err := s.withSession(ctx, a, func(ctx context.Context, c *imapclient.Client) error {
 			for i, ref := range q.References {
+				if err := checkpoint(); err != nil {
+					return err
+				}
 				item := &out.Items[i]
 				box, err := c.Select(ref.Folder, nil).Wait()
 				if err != nil {
@@ -227,6 +272,9 @@ func (s *Inspector) SetFlags(ctx context.Context, a config.Account, q mail.FlagC
 				// From the first STORE onwards, loss or rejection can leave a partial update.
 				item.Status = "uncertain"
 				item.Code = "write_not_verified"
+				if err := checkpoint(); err != nil {
+					return err
+				}
 				for _, step := range []struct {
 					op    protocol.StoreFlagsOp
 					flags []string
@@ -265,7 +313,7 @@ func (s *Inspector) SetFlags(ctx context.Context, a config.Account, q mail.FlagC
 					item.Code = ""
 				}
 			}
-			return nil
+			return checkpoint()
 		})
 		// Preserve verified and uncertain per-item outcomes, including logout failure.
 		if err != nil {

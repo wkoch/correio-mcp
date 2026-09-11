@@ -1,4 +1,4 @@
-# MCP — P6/P7
+# MCP — P6/P7/P8
 
 `internal/mcpserver.New` cria o servidor com configuração validada e um `Reader`; o adapter `*imap.Inspector` satisfaz essa interface. `Run` usa o transporte stdio oficial. A aplicação mantém uma instância do adapter para preservar cursores e serialização por conta. Ainda não há executável nem cadastro de contas: composição da CLI e instruções de instalação permanecem na P10.
 
@@ -35,4 +35,8 @@ RED observado com `New`/`Run` ausentes; depois schema não publicava o limite co
 
 ## Escritas da P7
 
-Com `*imap.Inspector`, também são anunciadas `create_folder` (account_id, folder, operation_id) e `set_flags` (account_id, operation_id, references, add/remove). Schemas limitam lote e flags; o mesmo semáforo e prazo dos handlers de leitura são aplicados. CREATE anuncia destructiveHint=false; alteração de flags anuncia destructiveHint=true. Resultados por operação/item são descritos em docs/writes.md. Novos erros: operation_conflict e operation_limit. Repetição é protegida somente durante a vida da instância; persistência está pendente na P8. O teste original de quatro ferramentas usa backend de leitura; um segundo subprocesso valida as seis com backend de escrita sintético.
+Com `*imap.Inspector`, também são anunciadas `create_folder` (account_id, folder, operation_id) e `set_flags` (account_id, operation_id, references, add/remove). Schemas limitam lote e flags; o mesmo semáforo e prazo dos handlers de leitura são aplicados. CREATE anuncia destructiveHint=false; alteração de flags anuncia destructiveHint=true. Resultados por operação/item são descritos em docs/writes.md. P8 usa journal obrigatório para o adapter real. Erros incluem operation_conflict, journal_required, journal_unavailable e operation_uncertain; replay durável e limites estão em docs/journal.md. O teste original de quatro ferramentas usa backend de leitura; um segundo subprocesso valida as seis com backend de escrita sintético.
+
+## Planejamento e status — P8
+
+Backends que implementam Planner também anunciam `plan_moves` e `operation_status`, totalizando oito ferramentas com o Inspector completo. Planejar grava um plano local imutável de 15 minutos, sem rede; anuncia readOnlyHint=false e destructiveHint=false. Status é leitura histórica e aceita exatamente um identificador de operação ou plano. `apply_moves`/`undo_moves` seguem na P9. O teste de subprocessos cria um plano e consulta seu estado após reiniciar o servidor. A CLI deve abrir um journal privado e passar a instância em imap.Options.Journal; escritas recusam ausência do store.

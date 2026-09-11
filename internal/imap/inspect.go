@@ -18,6 +18,7 @@ import (
 	"github.com/emersion/go-imap/v2/imapclient"
 	"github.com/wkoch/correio-mcp/internal/config"
 	"github.com/wkoch/correio-mcp/internal/credentials"
+	"github.com/wkoch/correio-mcp/internal/journal"
 	"github.com/wkoch/correio-mcp/internal/mail"
 )
 
@@ -30,7 +31,10 @@ var (
 )
 
 // Options exposes no means of bypassing certificate or hostname verification.
-type Options struct{ Timeout time.Duration }
+type Options struct {
+	Timeout time.Duration
+	Journal *journal.Store
+}
 
 type accountGate struct {
 	token chan struct{}
@@ -47,7 +51,7 @@ type Inspector struct {
 	mu        sync.Mutex
 	gates     map[string]*accountGate
 	cursorKey [32]byte
-	writes    map[string]*writeRecord
+	journal   *journal.Store
 }
 
 func NewInspector(secrets credentials.SecretStore, options Options) (*Inspector, error) {
@@ -60,7 +64,7 @@ func NewInspector(secrets credentials.SecretStore, options Options) (*Inspector,
 	if options.Timeout == 0 {
 		options.Timeout = 30 * time.Second
 	}
-	s := &Inspector{secrets: secrets, timeout: options.Timeout, gates: make(map[string]*accountGate)}
+	s := &Inspector{secrets: secrets, timeout: options.Timeout, journal: options.Journal, gates: make(map[string]*accountGate)}
 	if _, err := rand.Read(s.cursorKey[:]); err != nil {
 		return nil, errors.New("cursor key unavailable")
 	}

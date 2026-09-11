@@ -27,7 +27,7 @@ type flagsInput struct {
 }
 
 func addWrites(server *mcp.Server, gate chan struct{}, cfg config.Config, writer Writer, account func(string) (config.Account, error)) error {
-	if err := register(server, gate, cfg.Limits, false, "create_folder", "Create a folder after explicit user instruction, or report that it already exists. Reuse operation_id only for identical arguments. Replay protection is process-local until durable journaling is installed; uncertain results must be reconciled, not blindly retried.", func(ctx context.Context, in createInput) (mail.FolderResult, error) {
+	if err := register(server, gate, cfg.Limits, false, "create_folder", "Create a folder after explicit user instruction, or report that it already exists. Reuse operation_id only for identical arguments. A private durable journal is required; uncertain results must be reconciled, not blindly retried.", func(ctx context.Context, in createInput) (mail.FolderResult, error) {
 		a, err := account(in.AccountID)
 		if err != nil {
 			return mail.FolderResult{}, err
@@ -39,7 +39,7 @@ func addWrites(server *mcp.Server, gate chan struct{}, cfg config.Config, writer
 	}); err != nil {
 		return err
 	}
-	return register(server, gate, cfg.Limits, false, "set_flags", "Add or remove Seen, Answered, Flagged or Draft after explicit user instruction. Deleted, Recent and custom flags cannot be changed. References must include account/folder/UIDVALIDITY/UID. Inspect every item status; uncertain means a write may have occurred. operation_id replay protection is process-local.", func(ctx context.Context, in flagsInput) (mail.FlagsResult, error) {
+	return register(server, gate, cfg.Limits, false, "set_flags", "Add or remove Seen, Answered, Flagged or Draft after explicit user instruction. Deleted, Recent and custom flags cannot be changed. References must include account/folder/UIDVALIDITY/UID. Inspect every item status; uncertain means a write may have occurred. operation_id replay protection is durable; interrupted operations require reconciliation.", func(ctx context.Context, in flagsInput) (mail.FlagsResult, error) {
 		a, err := account(in.AccountID)
 		if err != nil {
 			return mail.FlagsResult{}, err

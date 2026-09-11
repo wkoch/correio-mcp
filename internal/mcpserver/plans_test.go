@@ -1,0 +1,100 @@
+package mcpserver
+
+import (
+	"context"
+	"encoding/json"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/wkoch/correio-mcp/internal/config"
+	"github.com/wkoch/correio-mcp/internal/credentials"
+	"github.com/wkoch/correio-mcp/internal/imap"
+	"github.com/wkoch/correio-mcp/internal/journal"
+	"github.com/wkoch/correio-mcp/internal/mail"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"testing"
+	"time"
+)
+
+type planBackend struct {
+	fakeWriter
+	inspector *imap.Inspector
+}
+
+func (p *planBackend) PlanMoves(ctx context.Context, a config.Account, items []mail.MoveItem) (mail.MovePlan, error) {
+	return p.inspector.PlanMoves(ctx, a, items)
+}
+func (p *planBackend) OperationStatus(ctx context.Context, a config.Account, id string) (mail.OperationStatus, error) {
+	return p.inspector.OperationStatus(ctx, a, id)
+}
+
+type noSecrets struct{}
+
+func (noSecrets) Get(string) ([]byte, error) { return nil, credentials.ErrNotFound }
+func (noSecrets) Set(string, []byte) error   { return credentials.ErrUnavailable }
+func (noSecrets) Delete(string) error        { return credentials.ErrUnavailable }
+func TestPlanHelper(t *testing.T) {
+	if os.Getenv("CORREIO_MCP_PLAN_HELPER") != "1" {
+		return
+	}
+	store, err := journal.Open(os.Getenv("CORREIO_MCP_PLAN_DIR"))
+	if err != nil {
+		os.Exit(2)
+	}
+	inspector, err := imap.NewInspector(noSecrets{}, imap.Options{Journal: store})
+	if err != nil {
+		os.Exit(2)
+	}
+	err = Run(context.Background(), testConfig(), &planBackend{inspector: inspector})
+	store.Close()
+	if err != nil {
+		os.Exit(2)
+	}
+	os.Exit(0)
+}
+func TestPlansSurviveStdioRestart(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "journal")
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	connect := func() *mcp.ClientSession {
+		cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestPlanHelper$")
+		cmd.Env = append(os.Environ(), "CORREIO_MCP_PLAN_HELPER=1", "CORREIO_MCP_PLAN_DIR="+dir)
+		client := mcp.NewClient(&mcp.Implementation{Name: "plan-test"}, nil)
+		s, err := client.Connect(ctx, &mcp.CommandTransport{Command: cmd}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	s := connect()
+	defer s.Close()
+	listed, err := s.ListTools(ctx, nil)
+	if err != nil || len(listed.Tools) != 8 {
+		t.Fatalf("%+v %v", listed, err)
+	}
+	args := map[string]any{"account_id": "test", "items": []any{map[string]any{"reference": map[string]any{"account_id": "test", "folder": "INBOX", "uid_validity": 7, "uid": 2}, "destination": "Archive"}}}
+	result, err := s.CallTool(ctx, &mcp.CallToolParams{Name: "plan_moves", Arguments: args})
+	if err != nil || result.IsError {
+		t.Fatalf("%+v %v", result, err)
+	}
+	raw, _ := json.Marshal(result.StructuredContent)
+	var plan output[mail.MovePlan]
+	if json.Unmarshal(raw, &plan) != nil || plan.Data == nil {
+		t.Fatal(string(raw))
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s = connect()
+	defer s.Close()
+	result, err = s.CallTool(ctx, &mcp.CallToolParams{Name: "operation_status", Arguments: map[string]any{"account_id": "test", "plan_id": plan.Data.PlanID}})
+	if err != nil || result.IsError {
+		t.Fatalf("%+v %v", result, err)
+	}
+	raw, _ = json.Marshal(result.StructuredContent)
+	var status output[mail.OperationStatus]
+	json.Unmarshal(raw, &status)
+	if status.Data == nil || status.Data.State != "planned" || status.Data.Plan.Items[0].Destination != "Archive" {
+		t.Fatal(string(raw))
+	}
+}

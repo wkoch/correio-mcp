@@ -20,11 +20,9 @@ Resultado contém `operation_id` e `items` na ordem pedida, com referência, sta
 
 No MCP, um resultado parcial/incerto é conteúdo estruturado de ferramenta; o consumidor precisa examinar cada status, mesmo se `isError=false`. Falhas de validação, configuração ou conexão antes de obter resultados usam o envelope de erro descrito em docs/mcp.md.
 
-## Proteção contra repetição nesta etapa
+## Proteção contra repetição — atualizada na P8
 
-P7 mantém até 1.024 operações em memória por instância do adapter, sem descarte automático. Reserva a chave conta/operation_id antes de conectar. Repetição com os mesmos argumentos espera a execução em andamento ou devolve uma cópia do resultado original; argumentos/perfil diferentes retornam `operation_conflict`, inclusive entre tipos de operação. O resultado é uma observação histórica, não uma nova consulta. Ao atingir o teto, novas escritas retornam `operation_limit`.
-
-Essa proteção **não sobrevive ao reinício** e não é journal durável. Não reinicie para contornar o teto nem use novo ID para repetir um resultado incerto sem reconciliação. P8 implementará persistência, status e recuperação. Capabilities MOVE/UIDPLUS não são necessárias para CREATE/STORE básicos; garantias de move permanecem na P9. O cadastro e uso real continuam pendentes; P7 só executou dados sintéticos.
+A proteção em memória da P7 foi substituída por journal privado obrigatório, sem fallback. Intenção é persistida antes da execução; resultados e checkpoints sobrevivem a reinícios. Operações running recuperam como uncertain e nunca são repetidas automaticamente. Limites, composição, estados e evidência de recuperação estão em [journal.md](journal.md). O cadastro e o aceite real continuam pendentes.
 
 ## Evidência de TDD
 

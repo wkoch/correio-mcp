@@ -14,6 +14,7 @@ import (
 	"github.com/wkoch/correio-mcp/internal/config"
 	"github.com/wkoch/correio-mcp/internal/credentials"
 	"github.com/wkoch/correio-mcp/internal/imap"
+	"github.com/wkoch/correio-mcp/internal/journal"
 	"github.com/wkoch/correio-mcp/internal/mail"
 )
 
@@ -151,6 +152,11 @@ func New(cfg config.Config, reader Reader) (*mcp.Server, error) {
 			return nil, err
 		}
 	}
+	if planner, ok := reader.(Planner); ok {
+		if err := addPlans(server, gate, cfg, planner, account); err != nil {
+			return nil, err
+		}
+	}
 	return server, nil
 }
 
@@ -180,6 +186,9 @@ func register[In, Out any](server *mcp.Server, gate chan struct{}, limits config
 		return errors.New("cannot build tool schema")
 	}
 	constrain(inputSchema, limits)
+	if name == "operation_status" {
+		inputSchema.OneOf = []*jsonschema.Schema{{Required: []string{"operation_id"}}, {Required: []string{"plan_id"}}}
+	}
 	outputSchema.OneOf = []*jsonschema.Schema{{Required: []string{"data"}}, {Required: []string{"error"}}}
 	inputResolved, err := inputSchema.Resolve(nil)
 	if err != nil {
@@ -189,7 +198,7 @@ func register[In, Out any](server *mcp.Server, gate chan struct{}, limits config
 	if err != nil {
 		return errors.New("cannot resolve tool schema")
 	}
-	server.AddTool(&mcp.Tool{Name: name, Description: description, InputSchema: inputSchema, OutputSchema: outputSchema, Annotations: &mcp.ToolAnnotations{ReadOnlyHint: readOnly, DestructiveHint: ptr(name != "create_folder")}}, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	server.AddTool(&mcp.Tool{Name: name, Description: description, InputSchema: inputSchema, OutputSchema: outputSchema, Annotations: &mcp.ToolAnnotations{ReadOnlyHint: readOnly, DestructiveHint: ptr(name != "create_folder" && name != "plan_moves")}}, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		finish := func(data *Out, callErr error) (*mcp.CallToolResult, error) {
 			result := output[Out]{Data: data}
 			if callErr != nil {
@@ -240,7 +249,11 @@ func classify(err error) *toolError {
 	}{
 		{mail.ErrInvalidWrite, "invalid_input", "Invalid write arguments."},
 		{imap.ErrOperationConflict, "operation_conflict", "Operation id already belongs to different arguments."},
-		{imap.ErrOperationLimit, "operation_limit", "Process-local operation storage is full; durable journaling is required before further writes."},
+		{imap.ErrJournalRequired, "journal_required", "Configure a private durable journal locally before writing."},
+		{imap.ErrOperationUncertain, "operation_uncertain", "Interrupted operation requires reconciliation; do not repeat with a new id."},
+		{journal.ErrStorage, "journal_unavailable", "Journal unavailable; writes stopped."},
+		{journal.ErrNotFound, "operation_not_found", "Operation not found for this account."},
+		{journal.ErrExpired, "plan_expired", "Plan expired; create a new plan."},
 		{errInput, "invalid_input", "Invalid arguments or configured limit exceeded."},
 		{errAccount, "account_not_found", "Account is not configured locally."},
 		{context.Canceled, "canceled", "Operation canceled."},
@@ -267,9 +280,9 @@ func ptr[T any](v T) *T { return &v }
 func constrain(schema *jsonschema.Schema, limits config.Limits) {
 	for name, p := range schema.Properties {
 		switch name {
-		case "account_id", "operation_id":
+		case "account_id", "operation_id", "plan_id":
 			p.Pattern = "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$"
-		case "folder":
+		case "folder", "destination":
 			p.MinLength = ptr(1)
 			p.MaxLength = ptr(1024)
 		case "cursor":
@@ -287,7 +300,7 @@ func constrain(schema *jsonschema.Schema, limits config.Limits) {
 		case "uid", "uid_validity":
 			p.Minimum = ptr(float64(1))
 			p.Maximum = ptr(float64(4294967295))
-		case "references":
+		case "references", "items":
 			p.MinItems = ptr(1)
 			p.MaxItems = ptr(limits.MaxMoveMessages)
 			if p.Items != nil {

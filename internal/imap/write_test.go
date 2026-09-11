@@ -11,7 +11,9 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/wkoch/correio-mcp/internal/journal"
 	"github.com/wkoch/correio-mcp/internal/mail"
+	"path/filepath"
 )
 
 type writePeer struct {
@@ -114,7 +116,7 @@ func TestCreateFolderVerificationAndReplay(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			peer := &writePeer{mode: mode, folder: mode == "exists"}
 			a, roots := localServer(t, func(c net.Conn) { peer.serve(t, c) })
-			s, _ := NewInspector(&fakeSecrets{}, Options{})
+			s, _ := NewInspector(&fakeSecrets{}, writeOptions(t))
 			s.rootCAs = roots
 			got, err := s.CreateFolder(context.Background(), a, "Projetos/Ç", "create1")
 			if err != nil {
@@ -157,7 +159,7 @@ func TestSetFlagsVerificationIdentityAndReplay(t *testing.T) {
 				peer.flags = map[string]bool{"\\Seen": true}
 			}
 			a, roots := localServer(t, func(c net.Conn) { peer.serve(t, c) })
-			s, _ := NewInspector(&fakeSecrets{}, Options{})
+			s, _ := NewInspector(&fakeSecrets{}, writeOptions(t))
 			s.rootCAs = roots
 			ref := mail.Reference{AccountID: a.ID, Folder: "INBOX", UIDValidity: 7, UID: 2}
 			if mode == "stale" {
@@ -222,7 +224,7 @@ func TestWriteValidationBeforeCredentials(t *testing.T) {
 func TestMissingFlagsStopsBeforeStore(t *testing.T) {
 	peer := &writePeer{mode: "missing-flags", flags: map[string]bool{}}
 	a, roots := localServer(t, func(c net.Conn) { peer.serve(t, c) })
-	s, _ := NewInspector(&fakeSecrets{}, Options{})
+	s, _ := NewInspector(&fakeSecrets{}, writeOptions(t))
 	s.rootCAs = roots
 	q := mail.FlagChange{OperationID: "missingflags", References: []mail.Reference{{AccountID: a.ID, Folder: "INBOX", UIDValidity: 7, UID: 2}}, Add: []string{"\\Seen"}}
 	if _, err := s.SetFlags(context.Background(), a, q); !errors.Is(err, ErrProtocol) {
@@ -237,7 +239,7 @@ func TestMissingFlagsStopsBeforeStore(t *testing.T) {
 func TestConcurrentReplayAndPartialResults(t *testing.T) {
 	peer := &writePeer{mode: "drop-store", flags: map[string]bool{}}
 	a, roots := localServer(t, func(c net.Conn) { peer.serve(t, c) })
-	s, _ := NewInspector(&fakeSecrets{}, Options{})
+	s, _ := NewInspector(&fakeSecrets{}, writeOptions(t))
 	s.rootCAs = roots
 	q := mail.FlagChange{OperationID: "partial", References: []mail.Reference{{AccountID: a.ID, Folder: "INBOX", UIDValidity: 7, UID: 2}, {AccountID: a.ID, Folder: "INBOX", UIDValidity: 7, UID: 3}}, Add: []string{"\\Seen"}}
 	var wg sync.WaitGroup
@@ -256,5 +258,71 @@ func TestConcurrentReplayAndPartialResults(t *testing.T) {
 	defer peer.mu.Unlock()
 	if peer.stores != 1 {
 		t.Fatal("duplicated write", peer.stores)
+	}
+}
+
+func TestWriteRequiresDurableJournal(t *testing.T) {
+	a, _ := localServer(t, func(c net.Conn) { t.Error("write connected without journal") })
+	secrets := &fakeSecrets{}
+	s, _ := NewInspector(secrets, Options{})
+	if _, err := s.CreateFolder(context.Background(), a, "New", "op"); !errors.Is(err, ErrJournalRequired) {
+		t.Fatal(err)
+	}
+	if secrets.calls.Load() != 0 {
+		t.Fatal("credentials accessed")
+	}
+}
+
+func writeOptions(t *testing.T) Options {
+	t.Helper()
+	store, err := journal.Open(filepath.Join(t.TempDir(), "journal"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := store.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	return Options{Journal: store}
+}
+
+func TestWriteReplayAfterJournalReopen(t *testing.T) {
+	for _, mode := range []string{"normal", "drop-create"} {
+		t.Run(mode, func(t *testing.T) {
+			dir := filepath.Join(t.TempDir(), "journal")
+			store, err := journal.Open(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			peer := &writePeer{mode: mode}
+			a, roots := localServer(t, func(c net.Conn) { peer.serve(t, c) })
+			s, _ := NewInspector(&fakeSecrets{}, Options{Journal: store})
+			s.rootCAs = roots
+			first, err := s.CreateFolder(context.Background(), a, "Projetos/Ç", "reopen")
+			if err != nil {
+				t.Fatal(err)
+			}
+			store.Close()
+			store, err = journal.Open(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer store.Close()
+			secrets := &fakeSecrets{}
+			s, _ = NewInspector(secrets, Options{Journal: store})
+			second, err := s.CreateFolder(context.Background(), a, "Projetos/Ç", "reopen")
+			if err != nil || second.Status != first.Status {
+				t.Fatalf("%+v %v", second, err)
+			}
+			if secrets.calls.Load() != 0 {
+				t.Fatal("replay accessed credentials")
+			}
+			peer.mu.Lock()
+			defer peer.mu.Unlock()
+			if peer.creates != 1 {
+				t.Fatal("duplicate CREATE")
+			}
+		})
 	}
 }
