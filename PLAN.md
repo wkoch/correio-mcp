@@ -111,4 +111,6 @@ Pronto: P1–P12 concluídas, instalação documentada, testes sem falhas, limit
 - Keychain Services: https://developer.apple.com/documentation/security/keychain-services
 - Projetos locais de referência: automailDay e automailAll em `/Users/wkoch/Documents/Claude/Code`.
 
-Pendências do usuário: destino/visibilidade de repositório remoto, caso queira publicação; cadastro local de credencial e mensagens/pasta de teste para aceite real. Essas respostas não impedem a implementação e os testes sintéticos. Local atual e nome podem ser alterados antes da implementação.
+Remoto definido pelo usuário: `https://github.com/wkoch/correio-mcp.git`. Origin configurado; primeiro push pendente de autenticação Git (HTTPS sem credencial disponível; SSH recusado). Preservar a visibilidade já escolhida no GitHub.
+
+Pendências do usuário: disponibilizar autenticação Git para envio; cadastro local de credencial e mensagens/pasta de teste para aceite real. Essas respostas não impedem a implementação e os testes sintéticos. Local atual e nome podem ser alterados antes da implementação.

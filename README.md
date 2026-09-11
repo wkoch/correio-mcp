@@ -7,4 +7,6 @@ Servidor MCP local em Go para organizar e-mails IMAP pelo chat, com senha no Cha
 - [Plano detalhado](PLAN.md)
 - [Andamento e pendências](docs/history.html)
 
-Repositório Git local independente. Publicação remota ainda não configurada.
+Repositório Git local independente. Remoto: https://github.com/wkoch/correio-mcp
+
+Envio inicial pendente: autenticação Git indisponível no terminal.
