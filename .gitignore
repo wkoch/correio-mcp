@@ -8,3 +8,5 @@
 config.local.*
 *.log
 coverage.out
+/journal/
+*.test

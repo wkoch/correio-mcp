@@ -1,12 +1,12 @@
 # Correio MCP — plano de implementação
 
-Data: 2026-09-11. Estado: planejamento concluído; implementação pendente.
+Data: 2026-09-11. Estado: implementação iniciada; P1 concluída; P2–P12 pendentes.
 
 ## 1. Objetivo e entrega
 
 Servidor MCP local em Go para consultar e organizar contas IMAP pelo chat. Primeiro perfil: Expresso CELEPAR. Senha exclusivamente no Chaves do macOS. A classificação por projeto pertence ao chat; o servidor valida entradas e executa operações determinísticas. Não depende de Poe/Ollama.
 
-Nome técnico e executável: `correio-mcp`. Pasta inicial: `outputs/correio-mcp` nesta tarefa. Repositório Git independente, branch `main`. Publicação GitHub e local definitivo poderão ser escolhidos pelo usuário; não são necessários para começar. Não copiar credenciais, binários ou histórico Git dos projetos anteriores.
+Nome técnico e executável: `correio-mcp`. Pasta atual: `/Users/wkoch/Documents/GitHub/correio-mcp`. Repositório Git independente, branch `main`. Publicação GitHub e local definitivo poderão ser escolhidos pelo usuário; não são necessários para começar. Não copiar credenciais, binários ou histórico Git dos projetos anteriores.
 
 Entrega final: código, testes, binário macOS, configuração de exemplo sem segredos, instruções de instalação e integração MCP, este plano atualizado e `docs/history.html`. Não declarar integração Expresso validada sem teste real.
 
@@ -27,7 +27,7 @@ Fora da primeira versão: SMTP, exclusão permanente, remoção de pastas, agend
 - `internal/journal`: planos, idempotência, resultados e recuperação.
 - `testdata`: mensagens sintéticas; `docs`: operação e histórico humano.
 
-Usar SDK oficial `modelcontextprotocol/go-sdk`. Avaliar versão estável compatível de `emersion/go-imap` e `go-message`; fixar versões em go.mod/go.sum após teste de compatibilidade, sem atualização major automática. O código antigo é referência de comportamento, não um pacote a copiar integralmente. Verificar Go mínimo exigido antes de fixar toolchain; Go local observado: 1.25.4.
+Usar SDK oficial `modelcontextprotocol/go-sdk`. Avaliar versão estável compatível de `emersion/go-imap` e `go-message`; fixar versões em go.mod/go.sum após teste de compatibilidade, sem atualização major automática. O código antigo é referência de comportamento, não um pacote a copiar integralmente. Verificar Go mínimo exigido antes de fixar toolchain; Go local observado e mínimo inicial do módulo: 1.25.4. P1 usa somente a biblioteca padrão; dependências externas serão avaliadas e fixadas nas etapas que as utilizam.
 
 Transporte inicial stdio: stdout exclusivamente MCP; logs redigidos em stderr. SDK trata negociação/lifecycle/JSON-RPC; testar por cliente real do SDK. Sem servidor HTTP exposto. Cada conexão IMAP tem uso serializado, timeout, cancelamento e fechamento definidos; limitar concorrência por conta.
 

@@ -1,0 +1,18 @@
+{
+  "accounts": [
+    {
+      "id": "example",
+      "host": "imap.example.test",
+      "port": 993,
+      "username": "explicit-login@example.test",
+      "email": "mail@example.test",
+      "credential_ref": "example"
+    }
+  ],
+  "limits": {
+    "page_size": 50,
+    "max_page_size": 200,
+    "body_bytes": 65536,
+    "max_move_messages": 200
+  }
+}
