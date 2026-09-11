@@ -1,0 +1,10 @@
+.DS_Store
+/bin/
+/dist/
+/work/
+/private/
+.env
+.env.*
+config.local.*
+*.log
+coverage.out
