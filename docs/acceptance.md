@@ -1,6 +1,6 @@
 # Aceite real — P12
 
-Estado em 2026-09-12: Keychain nativo, conexão Expresso e diagnóstico MCP stdio aprovados. Leitura de mensagens e escritas isoladas pendentes.
+Estado em 2026-09-12: Keychain nativo, conexão Expresso e diagnóstico MCP stdio aprovados. Leitura e ciclo de flags/MOVE/undo aprovados nas duas pastas autorizadas.
 Binário 0.1.0 instalado em `/Users/wkoch/.local/bin/correio-mcp`.
 Cadastro local realizado pelo usuário. Cliente de diagnóstico stdio validado; isso não configura automaticamente o cliente MCP do usuário.
 
@@ -79,6 +79,26 @@ onze ferramentas. account_status retornou conexão ativa; list_folders retornou
 19 pastas sem erro. Processo encerrou com código 0 e stderr vazio. Nomes de
 pastas e dados operacionais não foram registrados neste documento.
 
-Não foram executados search_messages, get_message ou mutações. Próximo passo:
-usuário indicar pasta/mensagens sintéticas e autorizar flags, move e undo
-somente nesses itens. Integração persistente no cliente do usuário ainda pendente.
+Naquele diagnóstico inicial não foram executadas leituras de mensagens ou mutações; execução posterior registrada abaixo. Integração persistente no cliente do usuário ainda pendente.
+
+## Aceite autorizado de leitura e mutações — 2026-09-12
+
+Usuário autorizou alterações em duas pastas existentes em substituição ao
+roteiro de mensagens sintéticas. Teste limitado a uma mensagem por pasta para
+leitura e uma mensagem de uma delas para mutações. Nomes, referências, conteúdo
+real e IDs operacionais não são registrados no Git.
+
+search_messages e get_message via MCP passaram nas duas pastas, corpo limitado
+a 1 KiB. Nova pesquisa confirmou mesma referência e flags preservadas.
+Na mensagem escolhida sem Deleted/Draft, set_flags alternou e restaurou Flagged;
+ambos retornaram succeeded. Plano revisado com exatamente um item e destino na
+outra pasta; apply_moves e undo_moves retornaram succeeded. Mensagem retornou
+à pasta original com novo UID. Conferência comparou cabeçalhos, trecho de corpo
+lido, metadados de anexos e flags (exceto Recent, transitória): iguais.
+Repetir undo retornou resultado idêntico, sem nova movimentação.
+
+Não foi comparado corpo integral nem conteúdo binário de anexos. Criação de
+pasta, fallback UIDPLUS real e falhas de rede reais não foram testados neste
+aceite; têm cobertura sintética. Nenhuma exclusão permanente ou EXPUNGE geral
+foi solicitado. Journal operacional permanece privado no diretório da aplicação.
+Pendente: configurar e verificar integração persistente no cliente escolhido.
