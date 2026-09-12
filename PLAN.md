@@ -1,6 +1,6 @@
 # Correio MCP — plano de implementação
 
-Data: 2026-09-12. Estado: P1–P11 implementadas e verificadas localmente; teste real Keychain e P12 pendentes.
+Data: 2026-09-12. Estado: P1–P11 implementadas e verificadas localmente; teste real Keychain aprovado com item sintético; aceite Expresso e cliente MCP (P12) pendentes.
 
 ## 1. Objetivo e entrega
 
