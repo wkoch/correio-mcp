@@ -1,6 +1,6 @@
 module github.com/wkoch/correio-mcp
 
-go 1.25.4
+go 1.25.13
 
 require (
 	github.com/emersion/go-imap/v2 v2.0.0-beta.8

@@ -1,6 +1,6 @@
 # Instalação e CLI — P10
 
-Requer macOS, Go 1.25.4 ou superior e Command Line Tools da Apple, com cgo habilitado. Testes de pseudoterminal usam Python 3 da biblioteca padrão. O cadastro usa binding Security.framework; não executa comandos com senha em argumentos. A compatibilidade real com Keychain/Expresso ainda precisa do aceite autorizado da P12.
+Requer macOS, Go 1.25.13 ou superior e Command Line Tools da Apple, com cgo habilitado. Testes de pseudoterminal usam Python 3 da biblioteca padrão. O cadastro usa binding Security.framework; não executa comandos com senha em argumentos. A compatibilidade real com Keychain/Expresso ainda precisa do aceite autorizado da P12.
 
 ## Build e instalação local
 

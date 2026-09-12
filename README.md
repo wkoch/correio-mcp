@@ -18,7 +18,7 @@ Envio inicial pendente: autenticação Git indisponível no terminal.
 
 ## Desenvolvimento
 
-Requer Go 1.25.4 ou superior. Validação local:
+Requer Go 1.25.13 ou superior. Validação local:
 
 ```sh
 go test ./...
