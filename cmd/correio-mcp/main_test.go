@@ -24,7 +24,7 @@ func TestBinaryStdio(t *testing.T) {
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build: %v %s", err, out)
 	}
-	if out, err := exec.CommandContext(ctx, binary, "version").Output(); err != nil || string(out) != "correio-mcp 0.1.0\n" {
+	if out, err := exec.CommandContext(ctx, binary, "version").Output(); err != nil || string(out) != "correio-mcp 0.1.1\n" {
 		t.Fatalf("version: %q %v", out, err)
 	}
 	invalid := exec.CommandContext(ctx, binary, "serve", "--password", "synthetic-secret")

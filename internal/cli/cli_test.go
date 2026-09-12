@@ -11,8 +11,8 @@ import (
 
 	"github.com/wkoch/correio-mcp/internal/config"
 	"github.com/wkoch/correio-mcp/internal/credentials"
-	"github.com/wkoch/correio-mcp/internal/journal"
 	"github.com/wkoch/correio-mcp/internal/mail"
+	"github.com/wkoch/correio-mcp/internal/mcpserver"
 )
 
 type fakeStore struct {
@@ -48,9 +48,9 @@ func TestAccountLifecycleAndServe(t *testing.T) {
 	served := false
 	checked := false
 	runner := Runner{Out: &stdout, Err: &stderr, Secrets: func() (credentials.SecretStore, error) { return store, nil }, ReadSecret: func(context.Context) ([]byte, error) { read++; return secret, nil },
-		Serve: func(_ context.Context, cfg config.Config, s credentials.SecretStore, j *journal.Store) error {
+		Serve: func(_ context.Context, cfg config.Config, reader mcpserver.Reader) error {
 			served = true
-			if len(cfg.Accounts) != 1 || s != store || j == nil {
+			if len(cfg.Accounts) != 1 || reader == nil {
 				t.Fatal("bad serve composition")
 			}
 			return nil

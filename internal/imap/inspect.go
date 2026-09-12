@@ -232,3 +232,10 @@ func credentialError(err error) error {
 func validCapabilities(caps protocol.CapSet) bool {
 	return caps.Has(protocol.CapIMAP4rev1) || caps.Has(protocol.CapIMAP4rev2)
 }
+
+// WithJournal creates an operation-scoped adapter while retaining this session's
+// cursor authentication key. The caller holds the journal lock for its entire use.
+func (s *Inspector) WithJournal(j *journal.Store) *Inspector {
+	return &Inspector{secrets: s.secrets, timeout: s.timeout, rootCAs: s.rootCAs,
+		cursorKey: s.cursorKey, journal: j, gates: make(map[string]*accountGate)}
+}

@@ -115,3 +115,10 @@ Pronto: P1–P12 concluídas, instalação documentada, testes sem falhas, limit
 Remoto definido pelo usuário: `https://github.com/wkoch/correio-mcp.git`. Origin configurado; primeiro push pendente de autenticação Git (HTTPS sem credencial disponível; SSH recusado). Preservar a visibilidade já escolhida no GitHub.
 
 Pendências do usuário: disponibilizar autenticação Git para envio; cadastro local de credencial e mensagens/pasta de teste para aceite real. Essas respostas não impedem a implementação e os testes sintéticos. Local atual e nome podem ser alterados antes da implementação.
+
+
+## 11. Correção de sessões simultâneas (0.1.1)
+
+Substituir propriedade vitalícia do journal por propriedade exclusiva durante cada operação completa na CLI. initialize/tools/list independem do journal; ferramentas serializam efeitos e recarregam estado sob flock. Não remover lock nem criar históricos por sessão. Configuração alterada invalida sessões antigas; cadastro/diagnóstico usam o mesmo lock. Mantidos Keychain, protocolos, formato, replay, checkpoints, reconciliação e undo. Custo aceito: serialização global por diretório e recarga integral a cada ferramenta; espera entra no prazo MCP de 30 s.
+
+Regressão RED: sessão ociosa impede account check com ErrLocked. Integração sintética: dois processos MCP simultâneos, onze tools, account_status, IDs iguais/distintos, desconexão, reconexão, cancelamento e SIGKILL após intenção/efeito. Aceite manual na instalação atual em duas tarefas segue o roteiro de docs/setup.md; nenhum e-mail real usado nesta correção.

@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/wkoch/correio-mcp/internal/config"
 	"github.com/wkoch/correio-mcp/internal/credentials"
@@ -19,14 +20,14 @@ import (
 	"github.com/wkoch/correio-mcp/internal/mcpserver"
 )
 
-const Version = "0.1.0"
+const Version = mcpserver.Version
 const usage = `correio-mcp [--data-dir /caminho/privado] <comando>
   version
   serve
   account add --id ID --host HOST --port 993 --username LOGIN --email EMAIL
   account check --id ID
   account remove --id ID
-Senha: somente terminal local sem eco. Pare serve antes de cadastrar/remover contas.
+Senha: somente terminal local sem eco. Operações compartilham o lock; cadastros alterados exigem nova sessão.
 `
 
 var errUsage = errors.New("argumentos inválidos; use correio-mcp --help")
@@ -36,7 +37,7 @@ type Runner struct {
 	Out, Err   io.Writer
 	Secrets    func() (credentials.SecretStore, error)
 	ReadSecret func(context.Context) ([]byte, error)
-	Serve      func(context.Context, config.Config, credentials.SecretStore, *journal.Store) error
+	Serve      func(context.Context, config.Config, mcpserver.Reader) error
 	Inspect    func(context.Context, config.Account, credentials.SecretStore) (mail.AccountStatus, error)
 }
 
@@ -129,7 +130,14 @@ func (r Runner) Run(ctx context.Context, args []string) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	state, err := openState(cmd.dir)
+	var state *localState
+	if cmd.kind == "serve" {
+		state, err = idleState(cmd.dir)
+	} else {
+		lockCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
+		state, err = waitState(lockCtx, cmd.dir)
+	}
 	if err != nil {
 		return err
 	}
@@ -216,7 +224,12 @@ func (r Runner) Run(ctx context.Context, args []string) error {
 		if r.Serve == nil {
 			r.Serve = serve
 		}
-		return r.Serve(ctx, cfg, secrets, state.journal)
+		base, err := imap.NewInspector(secrets, imap.Options{})
+		if err != nil {
+			return err
+		}
+		reader := &sessionReader{dir: cmd.dir, cfg: cfg, backend: func(j *journal.Store) backend { return base.WithJournal(j) }}
+		return r.Serve(ctx, cfg, reader)
 	}
 	return errUsage
 }
@@ -235,10 +248,6 @@ func inspectAccount(ctx context.Context, a config.Account, secrets credentials.S
 	}
 	return inspector.Inspect(ctx, a)
 }
-func serve(ctx context.Context, cfg config.Config, secrets credentials.SecretStore, j *journal.Store) error {
-	inspector, err := imap.NewInspector(secrets, imap.Options{Journal: j})
-	if err != nil {
-		return err
-	}
-	return mcpserver.Run(ctx, cfg, inspector)
+func serve(ctx context.Context, cfg config.Config, reader mcpserver.Reader) error {
+	return mcpserver.Run(ctx, cfg, reader)
 }

@@ -1,6 +1,6 @@
 # MCP — P6/P7/P8
 
-`internal/mcpserver.New` cria o servidor com configuração validada e um `Reader`; o adapter `*imap.Inspector` satisfaz essa interface. `Run` usa o transporte stdio oficial. A aplicação mantém uma instância do adapter para preservar cursores e serialização por conta. P10 compõe o executável, cadastro e journal privado; veja [instalação](setup.md).
+`internal/mcpserver.New` cria o servidor com configuração validada e um `Reader`; o adapter `*imap.Inspector` satisfaz essa interface. `Run` usa o transporte stdio oficial. A aplicação mantém a chave de cursores por sessão e cria adapters por operação, sob o lock exclusivo compartilhado entre processos. P10 compõe o executável, cadastro e journal privado; veja [instalação](setup.md).
 
 SDK oficial fixado em `github.com/modelcontextprotocol/go-sdk v1.7.0` (Go mínimo 1.25.0, compatível com o módulo 1.25.4). Schemas são inferidos e validados por `github.com/google/jsonschema-go v0.4.3`, também usado pelo SDK. Versões transitivas e checksums estão em go.mod/go.sum. A atualização de x/sync e x/sys foi exigida pelo SDK; revisão de vulnerabilidades está prevista na P11.
 
@@ -57,4 +57,4 @@ Backends Undoer expõem `undo_moves(account_id, operation_id)`, totalizando onze
 
 ## Executável — P10
 
-`correio-mcp serve` carrega configuração privada, abre e mantém lock exclusivo do journal, compõe Keychain/Inspector e inicia Run. O cadastro é exclusivamente local. Teste usa o binário compilado, cliente oficial, onze ferramentas e planejamento/status após reinício, sem chamar Keychain ou IMAP real. A CLI também oferece version e diagnóstico de conta; detalhes em [instalação](setup.md).
+`correio-mcp serve` carrega configuração privada e inicia Run sem abrir o journal. O reader da CLI envolve as onze ferramentas: espera cancelável pelo lock, recarga do journal/configuração, chamada completa e fechamento. Perfis/limites alterados exigem reinício da sessão (`configuration_changed`). O lock permanece exclusivo durante todos os efeitos e checkpoints; veja o contrato de múltiplas sessões em [instalação](setup.md). O cadastro é exclusivamente local. Teste usa o binário compilado, cliente oficial, onze ferramentas e planejamento/status após reinício, sem chamar Keychain ou IMAP real. A CLI também oferece version e diagnóstico de conta; detalhes em [instalação](setup.md).

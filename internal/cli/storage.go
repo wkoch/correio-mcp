@@ -1,10 +1,12 @@
 package cli
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/wkoch/correio-mcp/internal/config"
 	"github.com/wkoch/correio-mcp/internal/journal"
@@ -18,8 +20,8 @@ type localState struct {
 	journal *journal.Store
 }
 
-// All CLI commands hold the same journal lock, including profile enrollment.
-func openState(dir string) (*localState, error) {
+// Directory validation is also used by idle MCP sessions, without opening the journal.
+func idleState(dir string) (*localState, error) {
 	if !filepath.IsAbs(dir) {
 		return nil, errStorage
 	}
@@ -34,13 +36,45 @@ func openState(dir string) (*localState, error) {
 	if err != nil {
 		return nil, errStorage
 	}
-	store, err := journal.Open(filepath.Join(canonical, "journal"))
+	return &localState{dir: canonical}, nil
+}
+func openState(dir string) (*localState, error) {
+	s, err := idleState(dir)
 	if err != nil {
 		return nil, err
 	}
-	return &localState{dir: canonical, journal: store}, nil
+	s.journal, err = journal.Open(filepath.Join(s.dir, "journal"))
+	if err != nil {
+		return nil, err
+	}
+	return s, nil
 }
-func (s *localState) Close() error { return s.journal.Close() }
+
+// Retry only contention. Never recover records until the exclusive lock is held.
+func waitState(ctx context.Context, dir string) (*localState, error) {
+	for {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		s, err := openState(dir)
+		if !errors.Is(err, journal.ErrLocked) {
+			return s, err
+		}
+		timer := time.NewTimer(25 * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return nil, ctx.Err()
+		case <-timer.C:
+		}
+	}
+}
+func (s *localState) Close() error {
+	if s.journal == nil {
+		return nil
+	}
+	return s.journal.Close()
+}
 func (s *localState) configFile() (*os.File, error) {
 	fd, err := unix.Open(filepath.Join(s.dir, "config.json"), unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_CLOEXEC|unix.O_NONBLOCK, 0)
 	if errors.Is(err, unix.ENOENT) {
