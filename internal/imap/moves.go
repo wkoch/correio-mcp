@@ -11,8 +11,8 @@ import (
 	"github.com/wkoch/correio-mcp/internal/mail"
 )
 
-// ApplyMoves executes only explicitly advertised native UID MOVE. UIDPLUS-only
-// servers are deliberately rejected until the checkpointed fallback is ready.
+// ApplyMoves prefers explicitly advertised UID MOVE, otherwise uses individually
+// checkpointed UIDPLUS commands. A persisted operation is never blindly retried.
 func (s *Inspector) ApplyMoves(ctx context.Context, a config.Account, id string) (mail.MovesResult, error) {
 	if err := a.Validate(); err != nil {
 		return mail.MovesResult{}, err
@@ -54,7 +54,7 @@ func (s *Inspector) ApplyMoves(ctx context.Context, a config.Account, id string)
 				result := &out.Items[i]
 				// Do not use Caps.Has: IMAP4rev2 implies MOVE there. Requiring an explicit
 				// entry also prevents the library's COPY/STORE/general EXPUNGE fallback.
-				if _, ok := c.Caps()[protocol.CapMove]; !ok {
+				if !safeMoveAvailable(c) {
 					result.Status, result.Code = "failed", "safe_move_unavailable"
 					continue
 				}
@@ -84,17 +84,29 @@ func (s *Inspector) ApplyMoves(ctx context.Context, a config.Account, id string)
 				}
 				// SELECT/FETCH can refresh capabilities through unsolicited responses.
 				// Check again after preflight before allowing the library to write.
-				if _, ok := c.Caps()[protocol.CapMove]; !ok {
+				if !safeMoveAvailable(c) {
 					result.Status, result.Code = "failed", "safe_move_unavailable"
 					continue
 				}
-				result.Status, result.Code = "uncertain", "move_not_verified"
-				if err := checkpoint(); err != nil {
-					return err
+				var moved *imapclient.MoveData
+				if _, native := c.Caps()[protocol.CapMove]; native {
+					result.Status, result.Code = "uncertain", "move_not_verified"
+					if err := checkpoint(); err != nil {
+						return err
+					}
+					moved, err = c.Move(protocol.UIDSetNum(protocol.UID(item.Reference.UID)), item.Destination).Wait()
+				} else {
+					if !hasPermanentFlag(source.PermanentFlags, string(protocol.FlagDeleted)) {
+						result.Status, result.Code = "failed", "unsupported_flags"
+						continue
+					}
+					moved, err = copyAndRemove(ctx, c, item, destination.UIDValidity, result, checkpoint)
 				}
-				moved, err := c.Move(protocol.UIDSetNum(protocol.UID(item.Reference.UID)), item.Destination).Wait()
 				if err != nil {
 					return phaseError(ctx, err, ErrRead)
+				}
+				if moved == nil {
+					continue
 				}
 				src, srcOK := singleUID(moved.SourceUIDs)
 				dst, dstOK := singleUID(moved.DestUIDs)
@@ -169,6 +181,13 @@ func (s *Inspector) ApplyMoves(ctx context.Context, a config.Account, id string)
 		return mail.MovesResult{}, journal.ErrStorage
 	}
 	return out, nil
+}
+
+func safeMoveAvailable(c *imapclient.Client) bool {
+	caps := c.Caps()
+	_, move := caps[protocol.CapMove]
+	_, uidplus := caps[protocol.CapUIDPlus]
+	return move || uidplus
 }
 
 func singleUID(set protocol.NumSet) (uint32, bool) {

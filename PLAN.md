@@ -1,6 +1,6 @@
 # Correio MCP — plano de implementação
 
-Data: 2026-09-11. Estado: implementação iniciada; P1–P8 implementadas; P9 em andamento (UID MOVE nativo e MCP); teste real Keychain e P10–P12 pendentes.
+Data: 2026-09-11. Estado: implementação iniciada; P1–P8 implementadas; P9 em andamento (UID MOVE nativo, fallback UIDPLUS e MCP); teste real Keychain e P10–P12 pendentes.
 
 ## 1. Objetivo e entrega
 
@@ -64,7 +64,7 @@ Leitura com seleção somente leitura e BODY.PEEK, limites de bytes e parsing MI
 
 Antes de escrever: conferir UIDVALIDITY, existência das mensagens, pasta de destino e capabilities. Não usar EXPUNGE geral. Preferir UID MOVE quando disponível. Fallback somente com COPYUID/UIDPLUS e UID EXPUNGE restrito que possam ser verificados; caso contrário, informar movimentação segura indisponível. Testar extensão realmente anunciada e comportamento, sem presumir suporte do Expresso.
 
-P8 substitui a proteção em memória da P7 por journal privado obrigatório, checkpoints, replay durável e recuperação de running como uncertain (docs/journal.md). Planos persistidos duram 15 minutos; P9 já aplica UID MOVE nativo via MCP, com checkpoints e verificação de destino; fallback UIDPLUS, reconciliação e undo permanecem pendentes. Journal privado persistente registra intenção antes da operação, origem/destino, estado e resultado por item. Estados: planned, running, succeeded, failed, uncertain, undone. Planos expiram e não podem mudar após criados. Repetir operation_id retorna resultado ou reconcilia; nunca refaz cópia automaticamente após resposta perdida. Interrupção entre cópia e exclusão exige reconciliação. Desfazer é condicional à referência de destino verificável e ao estado atual, não promessa de rollback universal. Não usar apenas Message-ID para resolver duplicatas.
+P8 substitui a proteção em memória da P7 por journal privado obrigatório, checkpoints, replay durável e recuperação de running como uncertain (docs/journal.md). Planos persistidos duram 15 minutos; P9 já aplica UID MOVE nativo e fallback UIDPLUS via MCP, com checkpoints e verificação de destino antes da remoção no fallback; reconciliação e undo permanecem pendentes. Journal privado persistente registra intenção antes da operação, origem/destino, estado e resultado por item. Estados: planned, running, succeeded, failed, uncertain, undone. Planos expiram e não podem mudar após criados. Repetir operation_id retorna resultado ou reconcilia; nunca refaz cópia automaticamente após resposta perdida. Interrupção entre cópia e exclusão exige reconciliação. Desfazer é condicional à referência de destino verificável e ao estado atual, não promessa de rollback universal. Não usar apenas Message-ID para resolver duplicatas.
 
 ## 7. Etapas de TDD e commits
 

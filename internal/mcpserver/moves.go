@@ -17,7 +17,7 @@ type applyInput struct {
 }
 
 func addMoves(server *mcp.Server, gate chan struct{}, cfg config.Config, mover Mover, account func(string) (config.Account, error)) error {
-	return register(server, gate, cfg.Limits, false, "apply_moves", "Execute a reviewed, explicitly authorized persisted plan using native UID MOVE. Requires explicitly advertised MOVE; UIDPLUS-only fallback is not yet available. Returns durable per-item outcomes; repeating a plan never repeats writes. Uncertain results require reconciliation. A destination reference is only returned from validated COPYUID mapping.", func(ctx context.Context, in applyInput) (mail.MovesResult, error) {
+	return register(server, gate, cfg.Limits, false, "apply_moves", "Execute a reviewed, explicitly authorized persisted plan using native UID MOVE or a checkpointed UIDPLUS fallback. Requires explicitly advertised MOVE or UIDPLUS; fallback verifies and persists COPYUID before removing the source with scoped UID EXPUNGE. Returns durable per-item outcomes; repeating a plan never repeats writes. Uncertain results require reconciliation. A destination reference is only returned from validated COPYUID mapping.", func(ctx context.Context, in applyInput) (mail.MovesResult, error) {
 		a, err := account(in.AccountID)
 		if err != nil {
 			return mail.MovesResult{}, err

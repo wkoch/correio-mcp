@@ -41,6 +41,8 @@ Com `*imap.Inspector`, também são anunciadas `create_folder` (account_id, fold
 
 Backends que implementam Planner também anunciam `plan_moves` e `operation_status`, totalizando oito ferramentas na P8. Planejar grava um plano local imutável de 15 minutos, sem rede; anuncia readOnlyHint=false e destructiveHint=false. Status é leitura histórica e aceita exatamente um identificador de operação ou plano. P9a adiciona `apply_moves` via interface Mover, totalizando nove ferramentas com Inspector; `undo_moves` permanece pendente. O teste de subprocessos cria um plano e consulta seu estado após reiniciar o servidor. A CLI deve abrir um journal privado e passar a instância em imap.Options.Journal; escritas recusam ausência do store.
 
-## Aplicação de movimentos — P9a
+## Aplicação de movimentos — P9a/P9b
 
 `apply_moves(account_id, plan_id)` anuncia readOnlyHint=false e destructiveHint=true. Somente executa o plano persistido; rejeita campos extras e não aceita destinos substitutos. Exige autorização explícita após revisão do plano. Retorna operation_id e itens com referência original, status, código e referência de destino quando houver mapeamento COPYUID validado. Inspecionar todos os itens: falha parcial ou incerteza pode vir em data. A referência de destino não garante presença atual; confira status e código. Falhas anteriores à escrita deixam itens not_attempted e detalhes estáticos em operation_status. Veja [movimentos](moves.md) para limites e recuperação.
+
+O mesmo apply_moves usa MOVE nativo quando anunciado, ou fallback UIDPLUS com COPYUID verificado e checkpoints antes de cada escrita. Não há nova ferramenta ou argumento para escolher protocolo. Servidor sem essas extensões é recusado; resultados incertos exigem reconciliação, ainda pendente.
