@@ -1,12 +1,12 @@
 # Correio MCP — plano de implementação
 
-Data: 2026-09-11. Estado: implementação iniciada; P1–P9 implementadas localmente (incluindo undo condicional e MCP); teste real Keychain e P10–P12 pendentes.
+Data: 2026-09-12. Estado: P1–P10 implementadas localmente (incluindo undo condicional, CLI e MCP); teste real Keychain e P11–P12 pendentes.
 
 ## 1. Objetivo e entrega
 
 Servidor MCP local em Go para consultar e organizar contas IMAP pelo chat. Primeiro perfil: Expresso CELEPAR. Senha exclusivamente no Chaves do macOS. A classificação por projeto pertence ao chat; o servidor valida entradas e executa operações determinísticas. Não depende de Poe/Ollama.
 
-Nome técnico e executável: `correio-mcp`. Pasta atual: `/Users/wkoch/Documents/GitHub/correio-mcp`. Repositório Git independente, branch `main`. Publicação GitHub e local definitivo poderão ser escolhidos pelo usuário; não são necessários para começar. Não copiar credenciais, binários ou histórico Git dos projetos anteriores.
+Nome técnico e executável: `correio-mcp`. Pasta atual: `/Users/wkoch/Documents/GitHub/correio-mcp`. Repositório Git independente; implementação atual na branch `codex/native-moves`. Publicação GitHub e local definitivo poderão ser escolhidos pelo usuário; não são necessários para começar. Não copiar credenciais, binários ou histórico Git dos projetos anteriores.
 
 Entrega final: código, testes, binário macOS, configuração de exemplo sem segredos, instruções de instalação e integração MCP, este plano atualizado e `docs/history.html`. Não declarar integração Expresso validada sem teste real.
 
@@ -55,7 +55,7 @@ Referência: conta + pasta + UIDVALIDITY + UID. Message-ID auxilia busca de conv
 
 Cadastro pelo terminal local com entrada de senha sem eco. Nenhuma ferramenta MCP recebe ou retorna senha. Usar item de senha genérica do Keychain, service `correio-mcp`, account igual ao identificador estável do perfil. P2 implementa binding cgo próprio para Security.framework, encapsulado e testável, sem dependência Go externa; evitar senha em argumentos de subprocessos, arquivo temporário, variável de ambiente ou log.
 
-Configuração guarda apenas servidor, porta, usuário de login explícito, endereço de e-mail e referência do item. Perfil Expresso sugere `expresso.pr.gov.br:993`; não remover domínio automaticamente para outros provedores. Confirmar usuário de login no cadastro. TLS valida certificado e hostname, sem opção de ignorar certificado na configuração de produção.
+Configuração guarda apenas servidor, porta, usuário de login explícito, endereço de e-mail e referência do item. Perfil Expresso sugere `expresso.pr.gov.br:993`; não remover domínio automaticamente para outros provedores. Confirmar usuário de login no cadastro. P10 implementa a CLI com flags explícitas de perfil, senha por /dev/tty sem eco, account check/remove e serve. Configuração privada, lock compartilhado e limites de recuperação estão em docs/setup.md. TLS valida certificado e hostname, sem opção de ignorar certificado na configuração de produção.
 
 Tratar item ausente, acesso negado, Keychain bloqueado, atualização de senha e cancelamento do diálogo. O macOS pode solicitar interação do usuário. Testes automatizados usam fake; teste real usa item temporário próprio e o remove ao terminar. Dados locais privados com permissões restritas, fora do Git.
 

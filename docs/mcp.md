@@ -1,6 +1,6 @@
 # MCP — P6/P7/P8
 
-`internal/mcpserver.New` cria o servidor com configuração validada e um `Reader`; o adapter `*imap.Inspector` satisfaz essa interface. `Run` usa o transporte stdio oficial. A aplicação mantém uma instância do adapter para preservar cursores e serialização por conta. Ainda não há executável nem cadastro de contas: composição da CLI e instruções de instalação permanecem na P10.
+`internal/mcpserver.New` cria o servidor com configuração validada e um `Reader`; o adapter `*imap.Inspector` satisfaz essa interface. `Run` usa o transporte stdio oficial. A aplicação mantém uma instância do adapter para preservar cursores e serialização por conta. P10 compõe o executável, cadastro e journal privado; veja [instalação](setup.md).
 
 SDK oficial fixado em `github.com/modelcontextprotocol/go-sdk v1.7.0` (Go mínimo 1.25.0, compatível com o módulo 1.25.4). Schemas são inferidos e validados por `github.com/google/jsonschema-go v0.4.3`, também usado pelo SDK. Versões transitivas e checksums estão em go.mod/go.sum. A atualização de x/sync e x/sys foi exigida pelo SDK; revisão de vulnerabilidades está prevista na P11.
 
@@ -54,3 +54,7 @@ Backends Reconciler expõem reconcile_moves(account_id, plan_id), totalizando de
 ## Undo — P9d
 
 Backends Undoer expõem `undo_moves(account_id, operation_id)`, totalizando onze ferramentas com Inspector. Recebe ID do plano original; readOnlyHint=false e destructiveHint=true. Requer autorização explícita para reversão. Retorna MovesResult com ID separado da compensação, resultados por item e novas referências verificáveis. Falha parcial é devolvida em data; inspecionar todos os itens. Somente movimentos confirmados são elegíveis. Replay preserva resultados sem nova escrita; operation_status aceita o ID retornado. Veja [condições e limites](moves.md).
+
+## Executável — P10
+
+`correio-mcp serve` carrega configuração privada, abre e mantém lock exclusivo do journal, compõe Keychain/Inspector e inicia Run. O cadastro é exclusivamente local. Teste usa o binário compilado, cliente oficial, onze ferramentas e planejamento/status após reinício, sem chamar Keychain ou IMAP real. A CLI também oferece version e diagnóstico de conta; detalhes em [instalação](setup.md).

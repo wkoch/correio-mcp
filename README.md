@@ -2,8 +2,10 @@
 
 Servidor MCP local em Go para organizar e-mails IMAP pelo chat, com senha no Chaves do macOS. Primeiro perfil: Expresso CELEPAR.
 
-**Estado:** P1–P8 implementadas: configuração, referências IMAP, adapter Keychain, diagnóstico TLS, pastas, pesquisa paginada e leitura MIME limitada com metadados de anexos. MCP com leitura, criação de pastas e flags testado por subprocesso stdio. Journal durável, planos de movimentação e consulta de operações implementados. Execução de movimentos e CLI pendentes. Keychain real e Expresso ainda não validados.
+**Estado:** P1–P10 implementadas localmente: leitura IMAP/MIME, onze ferramentas MCP, escritas com journal durável, reconciliação e undo condicional. CLI com cadastro sem eco, Keychain, diagnóstico e servidor stdio. Testes sintéticos aprovados; Keychain real e Expresso ainda não validados. Qualidade de release e aceite real seguem nas P11/P12.
 
+- [Instalação, cadastro e integração MCP](docs/setup.md)
+- [Movimentos, undo e recuperação](docs/moves.md)
 - [Plano detalhado](PLAN.md)
 - [Andamento e pendências](docs/history.html)
 - [Contratos MCP e evidência de testes](docs/mcp.md)
@@ -25,7 +27,7 @@ go vet ./...
 go build ./...
 ```
 
-As dependências IMAP estão fixadas em `go.mod`/`go.sum`; a versão IMAP adotada é uma beta, conforme a [decisão e testes da P3](docs/imap.md). O adapter Keychain exige macOS, cgo e as ferramentas de desenvolvimento da Apple. Ainda não há executável. Veja [credenciais e teste local optativo](docs/credentials.md).
+As dependências IMAP estão fixadas em `go.mod`/`go.sum`; a versão IMAP adotada é uma beta, conforme a [decisão e testes da P3](docs/imap.md). O adapter Keychain exige macOS, cgo e as ferramentas de desenvolvimento da Apple. Executável em `cmd/correio-mcp`; consulte [instalação](docs/setup.md). Veja [credenciais e teste local optativo](docs/credentials.md).
 
 [Configuração sintética de exemplo](examples/config.json): o login é preservado explicitamente; `credential_ref` deve ser igual ao `id` da conta. Nunca inclua senha no JSON. Campos desconhecidos são rejeitados e o documento tem limite de 1 MiB. Limites omitidos recebem os padrões: página 50, máximo 200, corpo 64 KiB e lote 200; valores explícitos devem ser positivos e não exceder esses tetos. O tamanho padrão da página pode ser ajustado até o máximo configurado.
 
