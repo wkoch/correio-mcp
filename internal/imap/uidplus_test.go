@@ -201,6 +201,20 @@ func TestUIDPlusScopedMoveAndReplay(t *testing.T) {
 			if err != nil || again.Items[0].Status != want || secrets.calls.Load() != 0 {
 				t.Fatalf("replay: %+v %v", again, err)
 			}
+			if mode == "drop-expunge" || mode == "drop-store" || mode == "drop-copy" {
+				s.rootCAs = roots
+				observed, err := s.ReconcileMoves(context.Background(), a, plan.PlanID)
+				state := "unresolved"
+				if mode == "drop-expunge" {
+					state = "moved"
+				}
+				if mode == "drop-store" {
+					state = "copy_present"
+				}
+				if err != nil || len(observed.Items) != 1 || observed.Items[0].State != state {
+					t.Fatalf("reconciliation: %+v %v", observed, err)
+				}
+			}
 			peer.mu.Lock()
 			defer peer.mu.Unlock()
 			copies, stores, expunges := 1, 0, 0

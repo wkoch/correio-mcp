@@ -30,6 +30,9 @@ func (p *planBackend) OperationStatus(ctx context.Context, a config.Account, id 
 func (p *planBackend) ApplyMoves(ctx context.Context, a config.Account, id string) (mail.MovesResult, error) {
 	return p.inspector.ApplyMoves(ctx, a, id)
 }
+func (p *planBackend) ReconcileMoves(ctx context.Context, a config.Account, id string) (mail.MoveReconciliation, error) {
+	return p.inspector.ReconcileMoves(ctx, a, id)
+}
 
 type noSecrets struct{}
 
@@ -72,8 +75,13 @@ func TestPlansSurviveStdioRestart(t *testing.T) {
 	s := connect()
 	defer s.Close()
 	listed, err := s.ListTools(ctx, nil)
-	if err != nil || len(listed.Tools) != 9 {
+	if err != nil || len(listed.Tools) != 10 {
 		t.Fatalf("%+v %v", listed, err)
+	}
+	for _, tool := range listed.Tools {
+		if tool.Name == "reconcile_moves" && (tool.Annotations == nil || !tool.Annotations.ReadOnlyHint) {
+			t.Fatal("reconciliation is not read-only")
+		}
 	}
 	args := map[string]any{"account_id": "test", "items": []any{map[string]any{"reference": map[string]any{"account_id": "test", "folder": "INBOX", "uid_validity": 7, "uid": 2}, "destination": "Archive"}}}
 	result, err := s.CallTool(ctx, &mcp.CallToolParams{Name: "plan_moves", Arguments: args})
@@ -133,6 +141,15 @@ func TestPlansSurviveStdioRestart(t *testing.T) {
 	raw, _ = json.Marshal(result.StructuredContent)
 	status = output[mail.OperationStatus]{}
 	if json.Unmarshal(raw, &status) != nil || status.Data == nil || status.Data.State != "failed" {
+		t.Fatal(string(raw))
+	}
+	result, err = s.CallTool(ctx, &mcp.CallToolParams{Name: "reconcile_moves", Arguments: map[string]any{"account_id": "test", "plan_id": plan.Data.PlanID}})
+	if err != nil || !result.IsError {
+		t.Fatalf("reconcile: %+v %v", result, err)
+	}
+	raw, _ = json.Marshal(result.StructuredContent)
+	var reconciled output[mail.MoveReconciliation]
+	if json.Unmarshal(raw, &reconciled) != nil || reconciled.Error == nil || reconciled.Error.Code != "credentials_unavailable" {
 		t.Fatal(string(raw))
 	}
 }

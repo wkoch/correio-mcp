@@ -45,4 +45,8 @@ Backends que implementam Planner também anunciam `plan_moves` e `operation_stat
 
 `apply_moves(account_id, plan_id)` anuncia readOnlyHint=false e destructiveHint=true. Somente executa o plano persistido; rejeita campos extras e não aceita destinos substitutos. Exige autorização explícita após revisão do plano. Retorna operation_id e itens com referência original, status, código e referência de destino quando houver mapeamento COPYUID validado. Inspecionar todos os itens: falha parcial ou incerteza pode vir em data. A referência de destino não garante presença atual; confira status e código. Falhas anteriores à escrita deixam itens not_attempted e detalhes estáticos em operation_status. Veja [movimentos](moves.md) para limites e recuperação.
 
-O mesmo apply_moves usa MOVE nativo quando anunciado, ou fallback UIDPLUS com COPYUID verificado e checkpoints antes de cada escrita. Não há nova ferramenta ou argumento para escolher protocolo. Servidor sem essas extensões é recusado; resultados incertos exigem reconciliação, ainda pendente.
+O mesmo apply_moves usa MOVE nativo quando anunciado, ou fallback UIDPLUS com COPYUID verificado e checkpoints antes de cada escrita. Não há nova ferramenta ou argumento para escolher protocolo. Servidor sem essas extensões é recusado; resultados incertos podem ser consultados com reconcile_moves; nenhuma etapa é retomada automaticamente.
+
+## Reconciliação — P9c
+
+Backends Reconciler expõem reconcile_moves(account_id, plan_id), totalizando dez ferramentas com Inspector. A anotação é readOnlyHint=true. Retorna observações atuais das referências e checked_at, sem mudar o journal nem repetir escritas. Planos não executados são recusados. Veja [estados e limitações](moves.md).

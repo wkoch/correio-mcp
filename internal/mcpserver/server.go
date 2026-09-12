@@ -162,6 +162,11 @@ func New(cfg config.Config, reader Reader) (*mcp.Server, error) {
 			return nil, err
 		}
 	}
+	if reconciler, ok := reader.(Reconciler); ok {
+		if err := addReconciliation(server, gate, cfg, reconciler, account); err != nil {
+			return nil, err
+		}
+	}
 	return server, nil
 }
 

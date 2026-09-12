@@ -14,7 +14,7 @@ Registros inválidos, permissões impróprias e falhas de persistência interrom
 
 CREATE registra sua intenção antes da conexão. STORE registra referências e mudanças antes da conexão e checkpoints do lote, inclusive marcando o item como incerto **antes** de enviar STORE. Assim, itens concluídos, item em andamento e itens não tentados podem ser preservados. Resultados finais parciais são mantidos. Mensagens de erros do provedor não são persistidas.
 
-Ao abrir, todo `running` vira `uncertain`, com código `interrupted`, mantendo último checkpoint. Ele nunca é executado novamente automaticamente. Uma operação pode ter sido interrompida antes de qualquer efeito e ainda assim ser classificada conservadoramente como incerta. Ausência de resultado verificável retorna `operation_uncertain`; `operation_status` mostra a intenção/estado histórico relevante. P9 já executa UID MOVE nativo e fallback UIDPLUS; reconciliação e undo permanecem pendentes. Nunca repetir uma cópia para resolver incerteza.
+Ao abrir, todo `running` vira `uncertain`, com código `interrupted`, mantendo último checkpoint. Ele nunca é executado novamente automaticamente. Uma operação pode ter sido interrompida antes de qualquer efeito e ainda assim ser classificada conservadoramente como incerta. Ausência de resultado verificável retorna `operation_uncertain`; `operation_status` mostra a intenção/estado histórico relevante. P9 já executa UID MOVE nativo e fallback UIDPLUS; reconciliação somente leitura está disponível; undo permanece pendente. Nunca repetir uma cópia para resolver incerteza.
 
 ## Planos
 
@@ -33,3 +33,5 @@ Um subprocesso termina deliberadamente dentro do callback após gravar intençã
 `go test -race ./...`, `go vet ./...` e `go build ./...` passaram; testes finais do journal também passaram após os ajustes de limites. O aviso conhecido LC_DYSYMTAB do linker Apple permanece. Todos os arquivos operacionais usados são temporários e sintéticos. Nenhum Keychain ou Expresso real foi acessado; movimentos foram testados somente em servidor sintético.
 
 P9b acrescenta checkpoints copy_not_verified, copy_mapped, delete_not_verified e expunge_not_verified ao fallback UIDPLUS. A referência retornada por COPYUID é persistida antes da remoção da origem; falhas e resultados incertos não são retomados pelo replay. Detalhes e evidência em [movimentos](moves.md).
+
+P9c: reconcile_moves lê o plano/checkpoint e consulta referências via IMAP somente leitura. Não altera State, UpdatedAt ou Result do registro. Resultados históricos de apply_moves permanecem idempotentes mesmo quando a observação atual difere; consultas podem ser repetidas para obter novas observações, sem escrita IMAP.
