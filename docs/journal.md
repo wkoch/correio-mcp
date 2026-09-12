@@ -35,3 +35,5 @@ Um subprocesso termina deliberadamente dentro do callback após gravar intençã
 P9b acrescenta checkpoints copy_not_verified, copy_mapped, delete_not_verified e expunge_not_verified ao fallback UIDPLUS. A referência retornada por COPYUID é persistida antes da remoção da origem; falhas e resultados incertos não são retomados pelo replay. Detalhes e evidência em [movimentos](moves.md).
 
 P9c: reconcile_moves lê o plano/checkpoint e consulta referências via IMAP somente leitura. Não altera State, UpdatedAt ou Result do registro. Resultados históricos de apply_moves permanecem idempotentes mesmo quando a observação atual difere; consultas podem ser repetidas para obter novas observações, sem escrita IMAP.
+
+P9d: undo_moves usa Execute com intenção própria (ID original, movimentos inversos e condições) e ID determinístico por plano. Fingerprint inclui perfil e intenção. O executor compartilhado grava checkpoints no registro da compensação. Histórico original não muda; succeeded/failed/uncertain descrevem o undo, enquanto undone permanece reservado. Reabertura e replay nunca retomam a reversão. Resultados recusados também são duráveis.

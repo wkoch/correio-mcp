@@ -167,6 +167,11 @@ func New(cfg config.Config, reader Reader) (*mcp.Server, error) {
 			return nil, err
 		}
 	}
+	if undoer, ok := reader.(Undoer); ok {
+		if err := addUndo(server, gate, cfg, undoer, account); err != nil {
+			return nil, err
+		}
+	}
 	return server, nil
 }
 

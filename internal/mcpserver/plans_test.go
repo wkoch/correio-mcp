@@ -75,7 +75,7 @@ func TestPlansSurviveStdioRestart(t *testing.T) {
 	s := connect()
 	defer s.Close()
 	listed, err := s.ListTools(ctx, nil)
-	if err != nil || len(listed.Tools) != 10 {
+	if err != nil || len(listed.Tools) != 11 {
 		t.Fatalf("%+v %v", listed, err)
 	}
 	for _, tool := range listed.Tools {
@@ -152,4 +152,45 @@ func TestPlansSurviveStdioRestart(t *testing.T) {
 	if json.Unmarshal(raw, &reconciled) != nil || reconciled.Error == nil || reconciled.Error.Code != "credentials_unavailable" {
 		t.Fatal(string(raw))
 	}
+	for _, args := range []map[string]any{
+		{"account_id": "test", "operation_id": ""},
+		{"account_id": "other", "operation_id": plan.Data.PlanID},
+		{"account_id": "test", "operation_id": plan.Data.PlanID, "destination": "Injected"},
+	} {
+		result, err = s.CallTool(ctx, &mcp.CallToolParams{Name: "undo_moves", Arguments: args})
+		if err != nil || !result.IsError {
+			t.Fatalf("invalid undo: %+v %v", result, err)
+		}
+	}
+	result, err = s.CallTool(ctx, &mcp.CallToolParams{Name: "undo_moves", Arguments: map[string]any{"account_id": "test", "operation_id": plan.Data.PlanID}})
+	if err != nil || result.IsError {
+		t.Fatalf("undo: %+v %v", result, err)
+	}
+	raw, _ = json.Marshal(result.StructuredContent)
+	var undone output[mail.MovesResult]
+	if json.Unmarshal(raw, &undone) != nil || undone.Data == nil || len(undone.Data.Items) != 1 || undone.Data.Items[0].Code != "move_not_confirmed" {
+		t.Fatal(string(raw))
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s = connect()
+	defer s.Close()
+	result, err = s.CallTool(ctx, &mcp.CallToolParams{Name: "undo_moves", Arguments: map[string]any{"account_id": "test", "operation_id": plan.Data.PlanID}})
+	if err != nil || result.IsError {
+		t.Fatalf("undo replay: %+v %v", result, err)
+	}
+	again, _ := json.Marshal(result.StructuredContent)
+	if string(again) != string(raw) {
+		t.Fatalf("undo replay changed: %s", again)
+	}
+	result, err = s.CallTool(ctx, &mcp.CallToolParams{Name: "operation_status", Arguments: map[string]any{"account_id": "test", "operation_id": undone.Data.OperationID}})
+	if err != nil || result.IsError {
+		t.Fatalf("undo status: %+v %v", result, err)
+	}
+
+}
+
+func (p *planBackend) UndoMoves(ctx context.Context, a config.Account, id string) (mail.MovesResult, error) {
+	return p.inspector.UndoMoves(ctx, a, id)
 }

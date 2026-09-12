@@ -39,7 +39,7 @@ Com `*imap.Inspector`, também são anunciadas `create_folder` (account_id, fold
 
 ## Planejamento e status — P8
 
-Backends que implementam Planner também anunciam `plan_moves` e `operation_status`, totalizando oito ferramentas na P8. Planejar grava um plano local imutável de 15 minutos, sem rede; anuncia readOnlyHint=false e destructiveHint=false. Status é leitura histórica e aceita exatamente um identificador de operação ou plano. P9a adiciona `apply_moves` via interface Mover, totalizando nove ferramentas com Inspector; `undo_moves` permanece pendente. O teste de subprocessos cria um plano e consulta seu estado após reiniciar o servidor. A CLI deve abrir um journal privado e passar a instância em imap.Options.Journal; escritas recusam ausência do store.
+Backends que implementam Planner também anunciam `plan_moves` e `operation_status`, totalizando oito ferramentas na P8. Planejar grava um plano local imutável de 15 minutos, sem rede; anuncia readOnlyHint=false e destructiveHint=false. Status é leitura histórica e aceita exatamente um identificador de operação ou plano. P9a adiciona `apply_moves` via interface Mover, totalizando nove ferramentas com Inspector; P9d adiciona `undo_moves`. O teste de subprocessos cria um plano e consulta seu estado após reiniciar o servidor. A CLI deve abrir um journal privado e passar a instância em imap.Options.Journal; escritas recusam ausência do store.
 
 ## Aplicação de movimentos — P9a/P9b
 
@@ -49,4 +49,8 @@ O mesmo apply_moves usa MOVE nativo quando anunciado, ou fallback UIDPLUS com CO
 
 ## Reconciliação — P9c
 
-Backends Reconciler expõem reconcile_moves(account_id, plan_id), totalizando dez ferramentas com Inspector. A anotação é readOnlyHint=true. Retorna observações atuais das referências e checked_at, sem mudar o journal nem repetir escritas. Planos não executados são recusados. Veja [estados e limitações](moves.md).
+Backends Reconciler expõem reconcile_moves(account_id, plan_id), totalizando dez ferramentas na P9c. A anotação é readOnlyHint=true. Retorna observações atuais das referências e checked_at, sem mudar o journal nem repetir escritas. Planos não executados são recusados. Veja [estados e limitações](moves.md).
+
+## Undo — P9d
+
+Backends Undoer expõem `undo_moves(account_id, operation_id)`, totalizando onze ferramentas com Inspector. Recebe ID do plano original; readOnlyHint=false e destructiveHint=true. Requer autorização explícita para reversão. Retorna MovesResult com ID separado da compensação, resultados por item e novas referências verificáveis. Falha parcial é devolvida em data; inspecionar todos os itens. Somente movimentos confirmados são elegíveis. Replay preserva resultados sem nova escrita; operation_status aceita o ID retornado. Veja [condições e limites](moves.md).

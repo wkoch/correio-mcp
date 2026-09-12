@@ -1,4 +1,4 @@
-# Movimentos seguros — P9a/P9b/P9c
+# Movimentos seguros — P9a/P9b/P9c/P9d
 
 `apply_moves(account_id, plan_id)` aplica um plano persistido e autorizado. O perfil deve coincidir com o fingerprint do planejamento. O journal reclama uma única execução antes da conexão; plano expirado ainda não iniciado é recusado. Repetições retornam o resultado durável, inclusive incerto, sem novo acesso IMAP.
 
@@ -8,7 +8,7 @@ Após MOVE, valida COPYUID: exatamente um UID de origem igual ao solicitado, um 
 
 Resultados por item: succeeded, failed, uncertain ou not_attempted. Uma falha pode preservar itens anteriores concluídos e deixar os seguintes não tentados. Falta de COPYUID, mapeamento inconsistente, destino alterado ou perda de resposta não autorizam repetição: ficam uncertain. operation_status conserva resultado/checkpoint e código estático; falhas de conexão anteriores à escrita deixam itens not_attempted. Uma falha ao persistir resultado continua bloqueando novas escritas conforme as regras do journal.
 
-Pendente na P9: undo condicional. A reconciliação disponível é somente leitura, sem retomada automática de etapas incompletas. Não criar novo plano para repetir movimento incerto. Não há garantia de rollback.
+A reconciliação disponível é somente leitura, sem retomada automática de etapas incompletas. Não criar novo plano para repetir movimento incerto. Não há garantia de rollback.
 
 Evidência local: teste TLS sintético verifica comando UID MOVE restrito, checkpoint anterior à escrita, destino, UIDVALIDITY, mensagem ausente, mudança de perfil, COPYUID inválido/ausente, resposta perdida, lote parcial e replay após reabertura do journal sem credenciais. Comandos que poderiam expurgar a mensagem alheia marcada Deleted falham no simulador. MCP por subprocesso verifica exposição/schema, rejeição de entradas e aplicação sem credenciais com consulta após reinício. Nenhum servidor real foi acessado.
 
@@ -42,6 +42,18 @@ Retorna `checked_at` e observações por item. `source` e `target` informam pres
 
 São observações sequenciais, não uma transação nem prova de qual agente produziu o estado atual. Não autorizam repetir cópia ou concluir exclusão automaticamente. Sem resposta COPYUID persistida, o destino permanece desconhecido mesmo se a origem sumiu. Falhas de conexão retornam erro estático, sem anunciar uma reconciliação completa.
 
-O journal e o replay de apply_moves permanecem inalterados. O resultado da consulta é devolvido ao cliente, sem substituir os checkpoints históricos. Assim, uma operação uncertain pode ter observação moved, mas conserva a evidência original de resposta perdida. A retomada de remoções incompletas não está implementada; undo condicional continua pendente.
+O journal e o replay de apply_moves permanecem inalterados. O resultado da consulta é devolvido ao cliente, sem substituir os checkpoints históricos. Assim, uma operação uncertain pode ter observação moved, mas conserva a evidência original de resposta perdida. A retomada de remoções incompletas não está implementada; undo condicional de itens confirmados está descrito abaixo.
 
 Evidência: TLS sintético rejeita qualquer comando de mutação e verifica as combinações acima, destino sem mapeamento, checkpoint ausente, isolamento de conta e UIDVALIDITY. Perdas de resposta reais no simulador UIDPLUS são consultadas após reabrir o journal: COPY sem resposta fica unresolved, STORE sem resposta mostra copy_present, UID EXPUNGE sem resposta mostra moved, sem novas escritas. MCP por subprocesso verifica a décima ferramenta somente leitura e erro redigido de credencial ausente. Nenhum acesso ao Expresso real.
+
+## Undo condicional — P9d
+
+`undo_moves(account_id, operation_id)` recebe o ID do plano original executado. Só tenta itens com status histórico succeeded e referência de destino persistida. Itens uncertain ou não tentados retornam failed/move_not_confirmed; sucesso sem mapeamento retorna failed/destination_unmapped. Reconciliação observando moved não transforma um item incerto em elegível.
+
+Antes de cada reversão, verifica que a pasta original mantém UIDVALIDITY e que o UID antigo está ausente. Confere novamente UIDVALIDITY da pasta de retorno, seleciona a referência de destino e exige UIDVALIDITY, presença e ausência de Deleted. Recusas retornam código por item, como original_present, original_stale, stale_reference, message_not_found ou destination_deleted. Usa o executor compartilhado de MOVE/UIDPLUS, com os mesmos checkpoints e verificações. Não remove flags externas nem restaura UIDs antigos: o retorno contém uma nova referência quando COPYUID foi validado.
+
+O ID retornado é `undo-` seguido por 32 caracteres do digest do ID original. Identifica um registro próprio de tipo undo_moves, consultável por operation_status. Intenção e condições são persistidas antes de conectar. Chamadas concorrentes/repetidas compartilham a mesma execução; reabertura conserva resultado, inclusive uncertain, sem conexão ou credenciais no replay. O registro original permanece inalterado. succeeded significa compensação verificada; o estado reservado undone não é usado. Uma recusa também é definitiva para esse ID: não mudar IDs para forçar tentativa.
+
+As consultas não são atômicas frente a outros clientes. Não há restauração garantida de flags nem rollback universal. Uma reversão interrompida conserva checkpoints para inspeção; reconcile_moves aceita apenas planos originais, não registros undo_moves. Recuperação automática de undo incerto não está implementada.
+
+Evidência: RED com UndoMoves ausente e tools/list ainda com dez ferramentas. GREEN com TLS sintético: reversão nativa e UIDPLUS, resposta perdida em MOVE/UID EXPUNGE, checkpoint antes de cada escrita, origem presente, ambas as UIDVALIDITY alteradas, destino ausente/Deleted, ausência de resultado/mapeamento, perfil/conta incompatíveis, plano não executado e lote parcial. Replay após reabrir journal não acessa credenciais nem repete escrita; histórico original permanece idêntico. MCP stdio verifica onze ferramentas, schema, entradas inválidas, recusa estruturada de item não confirmado e replay após reinício. Sem acesso real ao Expresso.
