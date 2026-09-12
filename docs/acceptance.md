@@ -1,8 +1,8 @@
 # Aceite real — P12
 
-Estado em 2026-09-12: Keychain nativo aprovado; Expresso ainda não acessado.
+Estado em 2026-09-12: Keychain nativo, conexão Expresso e diagnóstico MCP stdio aprovados. Leitura de mensagens e escritas isoladas pendentes.
 Binário 0.1.0 instalado em `/Users/wkoch/.local/bin/correio-mcp`.
-Perfil padrão ainda não cadastrado. A instalação local não configura o cliente MCP.
+Cadastro local realizado pelo usuário. Cliente de diagnóstico stdio validado; isso não configura automaticamente o cliente MCP do usuário.
 
 ## Evidência nativa
 
@@ -66,3 +66,19 @@ referências operacionais ou senhas.
 
 P12 só conclui após leitura real, escrita isolada e integração no cliente
 efetivamente executadas. Nenhuma dessas verificações é presumida pelo PASS nativo.
+
+## Evidência Expresso e MCP stdio — 2026-09-12
+
+Após usuário confirmar cadastro, account check retornou connected=true com
+TLS 1.3 e extensões MOVE/UIDPLUS anunciadas. Nenhuma senha foi recebida pelo
+chat. Capabilities anunciadas não provam execução correta de movimentações.
+
+Cliente de diagnóstico JSON-RPC iniciou binário instalado via subprocesso:
+initialize negociou 2025-03-26, servidor correio-mcp 0.1.0; tools/list expôs
+onze ferramentas. account_status retornou conexão ativa; list_folders retornou
+19 pastas sem erro. Processo encerrou com código 0 e stderr vazio. Nomes de
+pastas e dados operacionais não foram registrados neste documento.
+
+Não foram executados search_messages, get_message ou mutações. Próximo passo:
+usuário indicar pasta/mensagens sintéticas e autorizar flags, move e undo
+somente nesses itens. Integração persistente no cliente do usuário ainda pendente.
