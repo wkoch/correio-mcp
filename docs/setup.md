@@ -73,3 +73,18 @@ Após cadastro, o servidor anuncia onze ferramentas: leitura, pastas/flags, plan
 ## Evidência local
 
 Testes cobrem configuração privada e atômica, lock concorrente, rejeição de arquivos inseguros/JSON com senha, cadastro e atualização com SecretStore fake, limpeza do buffer, falha do Keychain, conflito de perfil e remoção. Pseudoterminal sintético verifica eco desativado, digitação, Ctrl-C e timeout com restauração dos atributos. Executável compilado é iniciado pelo cliente oficial MCP: initialize, onze ferramentas, plano persistido e consulta após reinício; stdout sem texto extra e stderr vazio. Esses testes não acessam Keychain nem servidor IMAP real.
+
+## Codex neste computador
+
+Registrado em 2026-09-12 usando CLI local:
+
+```sh
+codex mcp add correio -- /Users/wkoch/.local/bin/correio-mcp serve
+codex mcp get correio --json
+```
+
+Leitura da configuração confirmou `enabled: true`, transporte stdio, comando
+absoluto e argumento serve, sem variáveis de credenciais. Configuração global
+privada do Codex não é versionada. Nesta sessão as ferramentas novas ainda não
+estavam disponíveis: iniciar nova sessão e chamar account_status para confirmar
+carregamento pelo cliente. Não iniciar outro serve enquanto cliente mantém lock.

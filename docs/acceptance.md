@@ -101,4 +101,4 @@ Não foi comparado corpo integral nem conteúdo binário de anexos. Criação de
 pasta, fallback UIDPLUS real e falhas de rede reais não foram testados neste
 aceite; têm cobertura sintética. Nenhuma exclusão permanente ou EXPUNGE geral
 foi solicitado. Journal operacional permanece privado no diretório da aplicação.
-Pendente: configurar e verificar integração persistente no cliente escolhido.
+Configuração persistente Codex instalada e conferida em 2026-09-12: correio habilitado, stdio, caminho absoluto e serve. Pendente: confirmar ferramentas em nova sessão do cliente; não disponíveis na sessão que efetuou cadastro.
