@@ -157,6 +157,11 @@ func New(cfg config.Config, reader Reader) (*mcp.Server, error) {
 			return nil, err
 		}
 	}
+	if mover, ok := reader.(Mover); ok {
+		if err := addMoves(server, gate, cfg, mover, account); err != nil {
+			return nil, err
+		}
+	}
 	return server, nil
 }
 

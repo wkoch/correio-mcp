@@ -27,6 +27,9 @@ func (p *planBackend) PlanMoves(ctx context.Context, a config.Account, items []m
 func (p *planBackend) OperationStatus(ctx context.Context, a config.Account, id string) (mail.OperationStatus, error) {
 	return p.inspector.OperationStatus(ctx, a, id)
 }
+func (p *planBackend) ApplyMoves(ctx context.Context, a config.Account, id string) (mail.MovesResult, error) {
+	return p.inspector.ApplyMoves(ctx, a, id)
+}
 
 type noSecrets struct{}
 
@@ -69,7 +72,7 @@ func TestPlansSurviveStdioRestart(t *testing.T) {
 	s := connect()
 	defer s.Close()
 	listed, err := s.ListTools(ctx, nil)
-	if err != nil || len(listed.Tools) != 8 {
+	if err != nil || len(listed.Tools) != 9 {
 		t.Fatalf("%+v %v", listed, err)
 	}
 	args := map[string]any{"account_id": "test", "items": []any{map[string]any{"reference": map[string]any{"account_id": "test", "folder": "INBOX", "uid_validity": 7, "uid": 2}, "destination": "Archive"}}}
@@ -95,6 +98,41 @@ func TestPlansSurviveStdioRestart(t *testing.T) {
 	var status output[mail.OperationStatus]
 	json.Unmarshal(raw, &status)
 	if status.Data == nil || status.Data.State != "planned" || status.Data.Plan.Items[0].Destination != "Archive" {
+		t.Fatal(string(raw))
+	}
+	for _, args := range []map[string]any{
+		{"account_id": "test", "plan_id": ""},
+		{"account_id": "other", "plan_id": plan.Data.PlanID},
+		{"account_id": "test", "plan_id": plan.Data.PlanID, "destination": "Injected"},
+	} {
+		result, err = s.CallTool(ctx, &mcp.CallToolParams{Name: "apply_moves", Arguments: args})
+		if err != nil || !result.IsError {
+			t.Fatalf("invalid apply: %+v %v", result, err)
+		}
+	}
+	// No credentials in this subprocess: application must persist a safe,
+	// unattempted outcome and expose it through operation_status after restart.
+	result, err = s.CallTool(ctx, &mcp.CallToolParams{Name: "apply_moves", Arguments: map[string]any{"account_id": "test", "plan_id": plan.Data.PlanID}})
+	if err != nil || result.IsError {
+		t.Fatalf("apply: %+v %v", result, err)
+	}
+	raw, _ = json.Marshal(result.StructuredContent)
+	var applied output[mail.MovesResult]
+	if json.Unmarshal(raw, &applied) != nil || applied.Data == nil || len(applied.Data.Items) != 1 || applied.Data.Items[0].Status != "not_attempted" {
+		t.Fatal(string(raw))
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s = connect()
+	defer s.Close()
+	result, err = s.CallTool(ctx, &mcp.CallToolParams{Name: "operation_status", Arguments: map[string]any{"account_id": "test", "plan_id": plan.Data.PlanID}})
+	if err != nil || result.IsError {
+		t.Fatalf("status: %+v %v", result, err)
+	}
+	raw, _ = json.Marshal(result.StructuredContent)
+	status = output[mail.OperationStatus]{}
+	if json.Unmarshal(raw, &status) != nil || status.Data == nil || status.Data.State != "failed" {
 		t.Fatal(string(raw))
 	}
 }
