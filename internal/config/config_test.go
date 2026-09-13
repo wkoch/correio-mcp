@@ -128,3 +128,21 @@ func TestDecodePartialLimits(t *testing.T) {
 		t.Fatal("explicit zero accepted")
 	}
 }
+
+func TestDraftSettingsValidation(t *testing.T) {
+	a := validAccount()
+	a.Aliases = []string{"alias@example.test"}
+	a.DraftsFolder = "INBOX/Rascunhos"
+	if e := a.Validate(); e != nil {
+		t.Fatal(e)
+	}
+	a.Aliases = []string{"alias@example.test\r\nBcc: x@example.test"}
+	if a.Validate() == nil {
+		t.Fatal("alias injection accepted")
+	}
+	a.Aliases = nil
+	a.DraftsFolder = "INBOX\r\nCREATE evil"
+	if a.Validate() == nil {
+		t.Fatal("folder injection accepted")
+	}
+}

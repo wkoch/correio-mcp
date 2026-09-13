@@ -17,17 +17,18 @@ type MovePlan struct {
 	Warnings  []string   `json:"warnings"`
 }
 type OperationStatus struct {
-	OperationID string    `json:"operation_id"`
-	AccountID   string    `json:"account_id"`
-	Kind        string    `json:"kind"`
-	State       string    `json:"state"`
-	CreatedAt   time.Time `json:"created_at"`
-	UpdatedAt   time.Time `json:"updated_at"`
-	ExpiresAt   time.Time `json:"expires_at"`
-	Expired     bool      `json:"expired"`
-	ErrorCode   string    `json:"error_code,omitempty"`
-	Result      any       `json:"result,omitempty"`
-	Plan        *MovePlan `json:"plan,omitempty"`
+	OperationID string     `json:"operation_id"`
+	AccountID   string     `json:"account_id"`
+	Kind        string     `json:"kind"`
+	State       string     `json:"state"`
+	CreatedAt   time.Time  `json:"created_at"`
+	UpdatedAt   time.Time  `json:"updated_at"`
+	ExpiresAt   time.Time  `json:"expires_at"`
+	Expired     bool       `json:"expired"`
+	ErrorCode   string     `json:"error_code,omitempty"`
+	Result      any        `json:"result,omitempty"`
+	DraftPlan   *DraftPlan `json:"draft_plan,omitempty"`
+	Plan        *MovePlan  `json:"plan,omitempty"`
 }
 
 func ValidateMoves(account string, items []MoveItem) error {

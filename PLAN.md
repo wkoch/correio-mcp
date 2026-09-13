@@ -122,3 +122,13 @@ Pendências do usuário: disponibilizar autenticação Git para envio; cadastro 
 Substituir propriedade vitalícia do journal por propriedade exclusiva durante cada operação completa na CLI. initialize/tools/list independem do journal; ferramentas serializam efeitos e recarregam estado sob flock. Não remover lock nem criar históricos por sessão. Configuração alterada invalida sessões antigas; cadastro/diagnóstico usam o mesmo lock. Mantidos Keychain, protocolos, formato, replay, checkpoints, reconciliação e undo. Custo aceito: serialização global por diretório e recarga integral a cada ferramenta; espera entra no prazo MCP de 30 s.
 
 Regressão RED: sessão ociosa impede account check com ErrLocked. Integração sintética: dois processos MCP simultâneos, onze tools, account_status, IDs iguais/distintos, desconexão, reconexão, cancelamento e SIGKILL após intenção/efeito. Aceite manual na instalação atual em duas tarefas segue o roteiro de docs/setup.md; nenhum e-mail real usado nesta correção.
+
+## 12. Rascunhos de resposta (D1–D3)
+
+Leitura estruturada, identidades configuradas, SPECIAL-USE, planos privados imutáveis,
+APPEND Draft, verificação MIME, idempotência e reconciliação somente leitura.
+Revisões exigem referência/versão/MODSEQ e salvam nova versão mantendo anterior;
+exclusão automática indisponível por falta de operação atômica condicionada à versão.
+Sem SMTP, envio, HTML/anexos de saída ou testes de escrita na produção.
+Contratos, configuração, retenção e aceite manual em docs/drafts.md.
+D1: cabeçalhos/configuração; D2: planos/aplicação/revisão/MCP; D3: falhas/aceite/docs.

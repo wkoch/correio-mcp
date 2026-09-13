@@ -54,7 +54,7 @@ func TestBinaryStdio(t *testing.T) {
 	session := connect()
 	defer session.Close()
 	listed, err := session.ListTools(ctx, nil)
-	if err != nil || len(listed.Tools) != 11 {
+	if err != nil || len(listed.Tools) != 16 {
 		t.Fatalf("tools: %+v %v", listed, err)
 	}
 	result, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "plan_moves", Arguments: map[string]any{"account_id": "synthetic", "items": []any{map[string]any{"reference": map[string]any{"account_id": "synthetic", "folder": "INBOX", "uid_validity": 7, "uid": 2}, "destination": "Archive"}}}})

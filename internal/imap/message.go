@@ -177,6 +177,8 @@ func collectMetadata(c *imapclient.Client, msg *imapclient.FetchMessageData) (*i
 	b := new(imapclient.FetchMessageBuffer)
 	for item := msg.Next(); item != nil; item = msg.Next() {
 		switch v := item.(type) {
+		case imapclient.FetchItemDataModSeq:
+			b.ModSeq = v.ModSeq
 		case imapclient.FetchItemDataUID:
 			b.UID = v.UID
 		case imapclient.FetchItemDataEnvelope:

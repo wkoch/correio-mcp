@@ -58,3 +58,9 @@ Backends Undoer expõem `undo_moves(account_id, operation_id)`, totalizando onze
 ## Executável — P10
 
 `correio-mcp serve` carrega configuração privada e inicia Run sem abrir o journal. O reader da CLI envolve as onze ferramentas: espera cancelável pelo lock, recarga do journal/configuração, chamada completa e fechamento. Perfis/limites alterados exigem reinício da sessão (`configuration_changed`). O lock permanece exclusivo durante todos os efeitos e checkpoints; veja o contrato de múltiplas sessões em [instalação](setup.md). O cadastro é exclusivamente local. Teste usa o binário compilado, cliente oficial, onze ferramentas e planejamento/status após reinício, sem chamar Keychain ou IMAP real. A CLI também oferece version e diagnóstico de conta; detalhes em [instalação](setup.md).
+
+## Rascunhos
+
+Cinco ferramentas adicionais (`draft_settings`, `plan_draft`, `apply_draft`,
+`get_draft`, `reconcile_draft`): contratos, exemplos e limitações em [drafts.md](drafts.md).
+Total atual do backend completo: 16 ferramentas. Nenhuma envia mensagens.

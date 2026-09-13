@@ -62,6 +62,13 @@ func (s *Inspector) OperationStatus(ctx context.Context, a config.Account, id st
 	if len(r.Result) > 0 && json.Unmarshal(r.Result, &out.Result) != nil {
 		return mail.OperationStatus{}, journal.ErrStorage
 	}
+	if r.Kind == "draft_plan" {
+		var intent draftIntent
+		if json.Unmarshal(r.Intent, &intent) != nil {
+			return mail.OperationStatus{}, journal.ErrStorage
+		}
+		out.DraftPlan = &intent.Plan
+	}
 	if r.Kind == "move_plan" {
 		var p mail.MovePlan
 		if json.Unmarshal(r.Intent, &p) != nil {

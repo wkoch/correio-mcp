@@ -151,6 +151,11 @@ func New(cfg config.Config, reader Reader) (*mcp.Server, error) {
 	}); err != nil {
 		return nil, err
 	}
+	if drafter, ok := reader.(Drafter); ok {
+		if e := addDrafts(server, gate, cfg, drafter, account); e != nil {
+			return nil, e
+		}
+	}
 	if writer, ok := reader.(Writer); ok {
 		if err := addWrites(server, gate, cfg, writer, account); err != nil {
 			return nil, err
@@ -217,7 +222,7 @@ func register[In, Out any](server *mcp.Server, gate chan struct{}, limits config
 	if err != nil {
 		return errors.New("cannot resolve tool schema")
 	}
-	server.AddTool(&mcp.Tool{Name: name, Description: description, InputSchema: inputSchema, OutputSchema: outputSchema, Annotations: &mcp.ToolAnnotations{ReadOnlyHint: readOnly, DestructiveHint: ptr(name != "create_folder" && name != "plan_moves")}}, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	server.AddTool(&mcp.Tool{Name: name, Description: description, InputSchema: inputSchema, OutputSchema: outputSchema, Annotations: &mcp.ToolAnnotations{ReadOnlyHint: readOnly, DestructiveHint: ptr(name != "create_folder" && name != "plan_moves" && name != "plan_draft" && name != "apply_draft")}}, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		finish := func(data *Out, callErr error) (*mcp.CallToolResult, error) {
 			result := output[Out]{Data: data}
 			if callErr != nil {
@@ -235,7 +240,11 @@ func register[In, Out any](server *mcp.Server, gate chan struct{}, limits config
 		ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 		defer cancel()
 		raw := req.Params.Arguments
-		if len(raw) > 16384 {
+		maxInput := 16384
+		if name == "plan_draft" {
+			maxInput = 512 << 10
+		}
+		if len(raw) > maxInput {
 			return finish(nil, errInput)
 		}
 		var value any
@@ -267,6 +276,8 @@ func classify(err error) *toolError {
 		code, message string
 	}{
 		{ErrConfigurationChanged, "configuration_changed", "Local configuration changed; restart this MCP session."},
+		{imap.ErrDraftInput, "invalid_draft", "Invalid draft arguments or unauthorized sender."},
+		{imap.ErrDraftUnsupported, "draft_format_unsupported", "Only plain-text drafts are supported; no HTML or attachments."},
 		{mail.ErrInvalidWrite, "invalid_input", "Invalid write arguments."},
 		{imap.ErrOperationConflict, "operation_conflict", "Operation id already belongs to different arguments."},
 		{imap.ErrJournalRequired, "journal_required", "Configure a private durable journal locally before writing."},
@@ -308,7 +319,9 @@ func constrain(schema *jsonschema.Schema, limits config.Limits) {
 		case "cursor":
 			p.MaxLength = ptr(2048)
 		case "from", "to", "subject":
-			p.MaxLength = ptr(1024)
+			if p.Type == "string" {
+				p.MaxLength = ptr(1024)
+			}
 		case "since", "before":
 			p.Pattern = "^([0-9]{4}-[0-9]{2}-[0-9]{2})?$"
 		case "limit":

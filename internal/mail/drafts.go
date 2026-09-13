@@ -32,6 +32,7 @@ type MIMEPart struct {
 	ParentType  string `json:"parent_type,omitempty"`
 }
 type DraftRequest struct {
+	BodyLimit       int        `json:"-"`
 	Original        Reference  `json:"original"`
 	Mode            string     `json:"mode"`
 	Body            string     `json:"body"`
@@ -54,36 +55,39 @@ type DraftSettings struct {
 	Blockers    []string `json:"blockers"`
 }
 type DraftPlan struct {
-	PlanID          string     `json:"plan_id"`
-	AccountID       string     `json:"account_id"`
-	Folder          string     `json:"folder"`
-	UIDValidity     uint32     `json:"uid_validity"`
-	Sender          string     `json:"sender"`
-	To              []string   `json:"to"`
-	Cc              []string   `json:"cc"`
-	Subject         string     `json:"subject"`
-	Body            string     `json:"body"`
-	Original        Reference  `json:"original"`
-	InReplyTo       []string   `json:"in_reply_to"`
-	References      []string   `json:"references"`
-	MessageID       string     `json:"message_id"`
-	ExpiresAt       time.Time  `json:"expires_at"`
-	ContentHash     string     `json:"content_hash"`
-	Warnings        []string   `json:"warnings"`
-	Blockers        []string   `json:"blockers"`
-	Previous        *Reference `json:"previous,omitempty"`
-	ExpectedVersion string     `json:"expected_version,omitempty"`
+	Current         *DraftSnapshot `json:"current,omitempty"`
+	PlanID          string         `json:"plan_id"`
+	AccountID       string         `json:"account_id"`
+	Folder          string         `json:"folder"`
+	UIDValidity     uint32         `json:"uid_validity"`
+	Sender          string         `json:"sender"`
+	To              []string       `json:"to"`
+	Cc              []string       `json:"cc"`
+	Subject         string         `json:"subject"`
+	Body            string         `json:"body"`
+	Original        Reference      `json:"original"`
+	InReplyTo       []string       `json:"in_reply_to"`
+	References      []string       `json:"references"`
+	MessageID       string         `json:"message_id"`
+	ExpiresAt       time.Time      `json:"expires_at"`
+	ContentHash     string         `json:"content_hash"`
+	Warnings        []string       `json:"warnings"`
+	Blockers        []string       `json:"blockers"`
+	Previous        *Reference     `json:"previous,omitempty"`
+	ExpectedVersion string         `json:"expected_version,omitempty"`
 }
 type DraftSnapshot struct {
-	Reference Reference    `json:"reference"`
-	Version   string       `json:"version"`
-	ModSeq    uint64       `json:"modseq"`
-	Flags     []string     `json:"flags"`
-	Headers   ReplyHeaders `json:"headers"`
-	Subject   string       `json:"subject"`
-	Body      string       `json:"body"`
-	IsDraft   bool         `json:"is_draft"`
-	Untrusted bool         `json:"untrusted"`
+	MediaType    string       `json:"media_type"`
+	BodyComplete bool         `json:"body_complete"`
+	Reference    Reference    `json:"reference"`
+	Version      string       `json:"version"`
+	ModSeq       uint64       `json:"modseq"`
+	Flags        []string     `json:"flags"`
+	Headers      ReplyHeaders `json:"headers"`
+	Subject      string       `json:"subject"`
+	Body         string       `json:"body"`
+	IsDraft      bool         `json:"is_draft"`
+	Untrusted    bool         `json:"untrusted"`
 }
 type DraftResult struct {
 	PlanID     string         `json:"plan_id"`

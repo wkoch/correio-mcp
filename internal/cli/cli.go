@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"time"
 
 	"github.com/wkoch/correio-mcp/internal/config"
@@ -161,7 +162,7 @@ func (r Runner) Run(ctx context.Context, args []string) error {
 	if cmd.kind == "serve" && len(cfg.Accounts) == 0 {
 		return errors.New("nenhuma conta cadastrada; execute account add no terminal")
 	}
-	if cmd.kind == "account add" && index >= 0 && cfg.Accounts[index] != cmd.account {
+	if cmd.kind == "account add" && index >= 0 && !reflect.DeepEqual(cfg.Accounts[index], cmd.account) {
 		return errors.New("ID já possui outro perfil; não é permitido substituir o perfil no cadastro")
 	}
 	if r.Secrets == nil {

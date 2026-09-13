@@ -242,7 +242,7 @@ func (s *Store) Get(account, id string) (Record, error) {
 	return clone(r), nil
 }
 func (s *Store) Plan(p Spec) (Record, error) {
-	if !valid(p) || p.Kind != "move_plan" {
+	if !valid(p) || (p.Kind != "move_plan" && p.Kind != "draft_plan") {
 		return Record{}, ErrInvalid
 	}
 	s.mu.Lock()
@@ -270,7 +270,7 @@ func (s *Store) Plan(p Spec) (Record, error) {
 	return clone(r), nil
 }
 func (s *Store) Execute(ctx context.Context, p Spec, run func() Outcome) (Record, error) {
-	if p.Kind == "move_plan" {
+	if p.Kind == "move_plan" || p.Kind == "draft_plan" {
 		return Record{}, ErrInvalid
 	}
 	return s.execute(ctx, p, false, func(Record) Outcome { return run() })
@@ -282,7 +282,7 @@ func (s *Store) Apply(ctx context.Context, account, id string, run func(Record) 
 	if err != nil {
 		return Record{}, err
 	}
-	if r.Kind != "move_plan" {
+	if r.Kind != "move_plan" && r.Kind != "draft_plan" {
 		return Record{}, ErrInvalid
 	}
 	return s.execute(ctx, r.Spec, true, run)
