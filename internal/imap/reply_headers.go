@@ -12,6 +12,24 @@ import (
 	model "github.com/wkoch/correio-mcp/internal/mail"
 )
 
+func validThreadID(id string) bool {
+	for _, r := range id {
+		if r < 33 || r > 126 || strings.ContainsRune("()[]\\,;:\"", r) {
+			return false
+		}
+	}
+	parts := strings.Split(id, "@")
+	if len(parts) != 2 {
+		return false
+	}
+	for _, p := range parts {
+		if p == "" || strings.HasPrefix(p, ".") || strings.HasSuffix(p, ".") || strings.Contains(p, "..") {
+			return false
+		}
+	}
+	return true
+}
+
 var messageIDPattern = regexp.MustCompile(`^<([^<>\s@]+@[^<>\s@]+)>$`)
 
 func parseReplyHeaders(raw []byte, truncated bool) model.ReplyHeaders {
@@ -59,7 +77,7 @@ func parseReplyHeaders(raw []byte, truncated bool) model.ReplyHeaders {
 		}
 		for _, v := range strings.Fields(h.Get(k)) {
 			m := messageIDPattern.FindStringSubmatch(v)
-			if len(m) != 2 || len(v) > 998 {
+			if len(m) != 2 || len(v) > 998 || !validThreadID(m[1]) {
 				out.Status = "invalid"
 				out.Values = nil
 				return out

@@ -132,3 +132,7 @@ exclusão automática indisponível por falta de operação atômica condicionad
 Sem SMTP, envio, HTML/anexos de saída ou testes de escrita na produção.
 Contratos, configuração, retenção e aceite manual em docs/drafts.md.
 D1: cabeçalhos/configuração; D2: planos/aplicação/revisão/MCP; D3: falhas/aceite/docs.
+
+D1–D3 concluídas localmente em 2026-09-13, versão 0.2.0: testes/race/vet/build verdes;
+fuzz de cabeçalhos e scan sem vulnerabilidades alcançáveis. Aceite visual real e
+instalação/reinicialização pendentes, conforme docs/drafts.md.

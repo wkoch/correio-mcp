@@ -12,7 +12,7 @@ go build -o "$HOME/.local/bin/correio-mcp" ./cmd/correio-mcp
 "$HOME/.local/bin/correio-mcp" version
 ```
 
-A versão atual é 0.1.1. Use caminho absoluto no cliente MCP. `--help` mostra os comandos. Erros saem em stderr com código de saída 1; sucesso retorna 0. `serve` reserva stdout exclusivamente ao protocolo MCP. SIGINT/SIGTERM cancelam a execução; durante digitação da senha o terminal é restaurado antes de sair, exceto término forçado pelo sistema, como SIGKILL.
+A versão atual é 0.2.0. Use caminho absoluto no cliente MCP. `--help` mostra os comandos. Erros saem em stderr com código de saída 1; sucesso retorna 0. `serve` reserva stdout exclusivamente ao protocolo MCP. SIGINT/SIGTERM cancelam a execução; durante digitação da senha o terminal é restaurado antes de sair, exceto término forçado pelo sistema, como SIGKILL.
 
 ## Cadastro local
 
@@ -68,11 +68,11 @@ Exemplo de entrada em um cliente que aceite `mcpServers`:
 
 Substitua pelo caminho absoluto real. JSON não expande `$HOME` nem `~`. Para diretório alternativo, use `"args": ["--data-dir", "/caminho/privado/correio-mcp", "serve"]`. O formato de instalação varia por cliente; este exemplo descreve comando e argumentos, sem afirmar integração com cliente específico.
 
-Após cadastro, o servidor anuncia onze ferramentas: leitura, pastas/flags, planos, aplicação, status, reconciliação e undo. Comece consultando account_status/list_folders. Movimentos exigem plano revisado e autorização explícita. Inspecione resultados por item e siga [recuperação](moves.md); nunca troque operation_id para repetir operação incerta.
+Após cadastro, o servidor anuncia 16 ferramentas: leitura, pastas/flags, planos, aplicação, status, reconciliação e undo. Comece consultando account_status/list_folders. Movimentos exigem plano revisado e autorização explícita. Inspecione resultados por item e siga [recuperação](moves.md); nunca troque operation_id para repetir operação incerta.
 
 ## Evidência local
 
-Testes cobrem configuração privada e atômica, lock concorrente, rejeição de arquivos inseguros/JSON com senha, cadastro e atualização com SecretStore fake, limpeza do buffer, falha do Keychain, conflito de perfil e remoção. Pseudoterminal sintético verifica eco desativado, digitação, Ctrl-C e timeout com restauração dos atributos. Executável compilado é iniciado pelo cliente oficial MCP: initialize, onze ferramentas, plano persistido e consulta após reinício; stdout sem texto extra e stderr vazio. Esses testes não acessam Keychain nem servidor IMAP real.
+Testes cobrem configuração privada e atômica, lock concorrente, rejeição de arquivos inseguros/JSON com senha, cadastro e atualização com SecretStore fake, limpeza do buffer, falha do Keychain, conflito de perfil e remoção. Pseudoterminal sintético verifica eco desativado, digitação, Ctrl-C e timeout com restauração dos atributos. Executável compilado é iniciado pelo cliente oficial MCP: initialize, 16 ferramentas, plano persistido e consulta após reinício; stdout sem texto extra e stderr vazio. Esses testes não acessam Keychain nem servidor IMAP real.
 
 ## Codex neste computador
 
@@ -123,9 +123,11 @@ Desconectar um cliente não encerra os demais. Cancelamentos passam ao handler; 
    "$HOME/.local/bin/correio-mcp" version
    ```
 
-   Resultado esperado: `correio-mcp 0.1.1`. Preserve o diretório de dados, configuração e item Keychain. Não há migração do journal nem recadastro. O macOS pode pedir autorização para o executável recompilado acessar o Keychain.
+   Resultado esperado: `correio-mcp 0.2.0`. Preserve o diretório de dados, configuração e item Keychain. Não há migração do journal nem recadastro. O macOS pode pedir autorização para o executável recompilado acessar o Keychain.
 3. Reabra o Codex. Preserve a configuração existente: `command = "/Users/wkoch/.local/bin/correio-mcp"`, `args = ["serve"]`.
 4. Abra duas tarefas e mantenha ambas abertas. Em cada uma, peça: “Use Correio MCP para consultar account_status da conta trabalho. Não leia nem altere mensagens.” Ambas devem carregar as ferramentas e retornar `connected=true`; compare TLS/capabilities. As chamadas podem ser atendidas em sequência.
 5. Com ambas abertas, execute no terminal `"$HOME/.local/bin/correio-mcp" account check --id trabalho`. Deve concluir após eventual espera. Feche uma tarefa, abra uma terceira e repita o diagnóstico nela enquanto a outra permanece aberta.
 
 Não é necessário testar escritas reais para este aceite. Testes automatizados de concorrência, replay, desconexão e queda usam somente dependências simuladas/dados sintéticos. Esta alteração não executou novo teste real de Expresso nem validou ainda as duas tarefas na instalação do usuário.
+
+Configuração de aliases/pasta e reinicialização para rascunhos: [drafts.md](drafts.md).

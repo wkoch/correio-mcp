@@ -16,3 +16,37 @@ func TestReplyHeadersStrictAndExplicit(t *testing.T) {
 		t.Fatal("lost truncation")
 	}
 }
+
+func TestReplyHeadersRejectInvalidThreadIDs(t *testing.T) {
+	for _, id := range []string{"<a\x00@example.org>", "<a()@example.org>", "<a..b@example.org>", "<á@example.org>"} {
+		h := parseReplyHeaders([]byte("Message-ID: "+id+"\r\n\r\n"), false)
+		if h.MessageID.Status != "invalid" {
+			t.Fatalf("invalid Message-ID accepted: %q", id)
+		}
+	}
+}
+
+func FuzzReplyHeaders(f *testing.F) {
+	f.Add([]byte("From: a@example.org\r\nMessage-ID: <a@example.org>\r\n\r\n"))
+	f.Add([]byte("Reply-To: bad\r\nCc: =?utf-8?q?Jos=C3=A9?= <jose@example.org>\r\n\r\n"))
+	f.Fuzz(func(t *testing.T, raw []byte) {
+		if len(raw) > 32768 {
+			return
+		}
+		h := parseReplyHeaders(raw, false)
+		for _, field := range []struct {
+			status string
+			values []string
+		}{{h.MessageID.Status, h.MessageID.Values}, {h.InReplyTo.Status, h.InReplyTo.Values}, {h.References.Status, h.References.Values}} {
+			if field.status == "valid" {
+				for _, id := range field.values {
+					for _, r := range id {
+						if r < 33 || r > 126 {
+							t.Fatal("unsafe outbound threading")
+						}
+					}
+				}
+			}
+		}
+	})
+}

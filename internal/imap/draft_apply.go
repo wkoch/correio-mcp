@@ -191,7 +191,7 @@ func (s *Inspector) ApplyDraft(ctx context.Context, a config.Account, id, approv
 			out.Limitation = "configuration_changed"
 			return finish()
 		}
-		m, e := s.GetMessage(ctx, a, p.Original, 65536)
+		m, e := s.GetMessage(ctx, a, p.Original, intent.ReadLimit)
 		if e != nil || digest(m) != intent.OriginalHash {
 			out.Limitation = "original_changed_or_unavailable"
 			return finish()

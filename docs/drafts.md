@@ -193,6 +193,8 @@ go vet ./...
 go build -o /tmp/correio-mcp-drafts ./cmd/correio-mcp
 ```
 
+Versão do novo binário: `0.2.0`.
+
 Após testes, pare sessões que usam binário instalado. No terminal local, substitua
 executável configurado (por exemplo, `install -m 755 /tmp/correio-mcp-drafts ~/.local/bin/correio-mcp`).
 Reinicie integração MCP no Codex e abra nova sessão. `tools/list` deve expor 16

@@ -262,6 +262,7 @@ func (s *Inspector) DraftSettings(ctx context.Context, a config.Account, folder 
 }
 
 type draftIntent struct {
+	ReadLimit    int             `json:"read_limit"`
 	Plan         model.DraftPlan `json:"plan"`
 	AccountHash  string          `json:"account_hash"`
 	OriginalHash string          `json:"original_hash"`
@@ -277,7 +278,26 @@ func (s *Inspector) PlanDraft(ctx context.Context, a config.Account, q model.Dra
 	if q.Previous != nil && (q.Previous.Validate() != nil || q.Previous.AccountID != a.ID || len(q.ExpectedVersion) != 64) {
 		return model.DraftPlan{}, ErrDraftInput
 	}
-	m, e := s.GetMessage(ctx, a, q.Original, 65536)
+	if len(q.Attachments) > 0 || q.HTML != "" {
+		return model.DraftPlan{}, ErrDraftUnsupported
+	}
+	if q.Previous == nil && q.ExpectedVersion != "" {
+		return model.DraftPlan{}, ErrDraftInput
+	}
+	if q.Mode != "reply" && q.Mode != "reply_all" {
+		return model.DraftPlan{}, ErrDraftInput
+	}
+	if !own(a, q.Sender) || len(q.Body) > 65536 || !utf8.ValidString(q.Body) || strings.ContainsRune(q.Body, 0) {
+		return model.DraftPlan{}, ErrDraftInput
+	}
+	limit := q.BodyLimit
+	if limit == 0 {
+		limit = 65536
+	}
+	if limit < 1 || limit > 65536 {
+		return model.DraftPlan{}, ErrDraftInput
+	}
+	m, e := s.GetMessage(ctx, a, q.Original, limit)
 	if e != nil {
 		return model.DraftPlan{}, e
 	}
@@ -314,7 +334,7 @@ func (s *Inspector) PlanDraft(ctx context.Context, a config.Account, q model.Dra
 	p.MessageID = p.PlanID + "@correio-mcp.invalid"
 	p.ExpiresAt = time.Now().UTC().Add(15 * time.Minute)
 	p.ContentHash = draftHash(p)
-	raw, _ := json.Marshal(draftIntent{p, digest(a), digest(m)})
+	raw, _ := json.Marshal(draftIntent{Plan: p, AccountHash: digest(a), OriginalHash: digest(m), ReadLimit: limit})
 	_, e = s.journal.Plan(journal.Spec{AccountID: a.ID, ID: p.PlanID, Kind: "draft_plan", Fingerprint: digest(raw), Intent: raw, ExpiresAt: p.ExpiresAt})
 	return p, e
 }
