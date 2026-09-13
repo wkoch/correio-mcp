@@ -301,6 +301,9 @@ func (s *Inspector) SearchMessages(ctx context.Context, a config.Account, q Sear
 			for _, addr := range b.Envelope.From {
 				m.From = append(m.From, addr.Addr())
 			}
+			for _, addr := range b.Envelope.Cc {
+				m.Cc = append(m.Cc, addr.Addr())
+			}
 			for _, addr := range b.Envelope.To {
 				m.To = append(m.To, addr.Addr())
 			}

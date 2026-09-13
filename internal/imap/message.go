@@ -76,6 +76,15 @@ func (s *Inspector) GetMessage(ctx context.Context, a config.Account, ref mail.R
 		for _, v := range env.To {
 			out.To = append(out.To, v.Addr())
 		}
+		for _, v := range env.Cc {
+			out.Cc = append(out.Cc, v.Addr())
+		}
+		rawHeaders, e := fetchText(ctx, c, protocol.UID(ref.UID), &protocol.FetchItemBodySection{Specifier: protocol.PartSpecifierHeader, Peek: true, Partial: &protocol.SectionPartial{Size: 32768}}, 32768)
+		if e != nil {
+			return e
+		}
+		out.Headers = parseReplyHeaders(rawHeaders, len(rawHeaders) >= 32768)
+		out.Parts = mimeParts(meta.BodyStructure)
 		for _, v := range meta.Flags {
 			out.Flags = append(out.Flags, string(v))
 		}

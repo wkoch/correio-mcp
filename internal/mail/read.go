@@ -19,6 +19,7 @@ type MessageSummary struct {
 	MessageID string    `json:"message_id,omitempty"`
 	From      []string  `json:"from"`
 	To        []string  `json:"to"`
+	Cc        []string  `json:"cc"`
 	Date      time.Time `json:"date"`
 	Flags     []string  `json:"flags"`
 }
@@ -39,6 +40,8 @@ type Attachment struct {
 }
 
 type MessageContent struct {
+	Headers ReplyHeaders `json:"headers"`
+	Parts   []MIMEPart   `json:"parts"`
 	MessageSummary
 	Body        string       `json:"body"`
 	MediaType   string       `json:"media_type"`

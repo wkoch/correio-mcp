@@ -19,12 +19,14 @@ import (
 const MaxConfigBytes = 1 << 20
 
 type Account struct {
-	ID            string `json:"id"`
-	Host          string `json:"host"`
-	Port          int    `json:"port"`
-	Username      string `json:"username"`
-	Email         string `json:"email"`
-	CredentialRef string `json:"credential_ref"`
+	DraftsFolder  string   `json:"drafts_folder,omitempty"`
+	Aliases       []string `json:"aliases,omitempty"`
+	ID            string   `json:"id"`
+	Host          string   `json:"host"`
+	Port          int      `json:"port"`
+	Username      string   `json:"username"`
+	Email         string   `json:"email"`
+	CredentialRef string   `json:"credential_ref"`
 }
 
 func (a Account) Validate() error {
@@ -43,6 +45,18 @@ func (a Account) Validate() error {
 	address, err := netmail.ParseAddress(a.Email)
 	if err != nil || address.Address != a.Email || address.Name != "" {
 		return errors.New("invalid email address: expected address without display name")
+	}
+	if len(a.Aliases) > 50 {
+		return errors.New("too many aliases")
+	}
+	for _, alias := range a.Aliases {
+		v, e := netmail.ParseAddress(alias)
+		if e != nil || v.Address != alias || v.Name != "" || strings.ContainsFunc(alias, unicode.IsControl) {
+			return errors.New("invalid alias")
+		}
+	}
+	if a.DraftsFolder != "" && (mail.Reference{AccountID: a.ID, Folder: a.DraftsFolder, UIDValidity: 1, UID: 1}).Validate() != nil {
+		return errors.New("invalid drafts folder")
 	}
 	if a.CredentialRef != a.ID {
 		return errors.New("credential_ref must equal account id")

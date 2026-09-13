@@ -52,6 +52,8 @@ func TestGetMessageReadOnlyAndIdentity(t *testing.T) {
 								subtype = "HTML"
 							}
 							fmt.Fprintf(c, "* 1 FETCH (UID 2 FLAGS () ENVELOPE (NIL NIL NIL NIL NIL NIL NIL NIL NIL NIL) BODYSTRUCTURE ((\"TEXT\" \"%s\" (\"CHARSET\" \"UTF-8\") NIL NIL \"8BIT\" 9 1 NIL NIL NIL NIL)(\"APPLICATION\" \"PDF\" NIL NIL NIL \"BASE64\" 1000000000 NIL (\"ATTACHMENT\" (\"FILENAME\" \"large.pdf\")) NIL NIL) \"MIXED\" NIL NIL NIL NIL))\r\n%s OK done\r\n", subtype, tag)
+						} else if strings.Contains(line, "BODY.PEEK[HEADER]") {
+							fmt.Fprintf(c, "* 1 FETCH (UID 2 BODY[HEADER]<0> {2}\r\n\r\n)\r\n%s OK done\r\n", tag)
 						} else {
 							if !strings.Contains(line, "BODY.PEEK[1]<0.") {
 								t.Errorf("unsafe body fetch: %s", line)
