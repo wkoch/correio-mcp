@@ -2,6 +2,7 @@ package mirror
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"github.com/wkoch/correio-mcp/internal/config"
@@ -9,7 +10,6 @@ import (
 	"golang.org/x/sys/unix"
 	"os"
 	"path/filepath"
-	"reflect"
 )
 
 // InventoryPage is bounded, resumable and includes validity even for empty folders.
@@ -177,7 +177,14 @@ func (s *Store) Advance(ctx context.Context, src Source, a config.Account, q Syn
 		if errors.Is(err, ErrIncomplete) {
 			code = "scope_changed_restart_required"
 		}
-		// Preserve only a redacted category, including on request cancellation.
+		// Preserve only a category and technical mismatch metadata, never values.
+		var diagnostic *VerificationDiagnostic
+		if errors.As(err, &diagnostic) {
+			code = encode(struct {
+				Code       string                  `json:"code"`
+				Diagnostic *VerificationDiagnostic `json:"diagnostic"`
+			}{code, diagnostic})
+		}
 		_, saveErr := s.db.Exec("UPDATE runs SET error=?,updated=? WHERE id=?", code, stamp(), r.ID)
 		if saveErr != nil {
 			return r, saveErr
@@ -249,11 +256,17 @@ func (s *Store) Advance(ctx context.Context, src Source, a config.Account, q Syn
 			for _, m := range p.Messages {
 				var raw string
 				if err = s.db.QueryRowContext(ctx, "SELECT summary FROM staging WHERE run=? AND folder=? AND key=?", r.ID, f.Folder, key(m.Reference)).Scan(&raw); err != nil {
-					return fail(ErrIncomplete)
+					if errors.Is(err, sql.ErrNoRows) {
+						return fail(&VerificationDiagnostic{Field: "reference", Reference: m.Reference})
+					}
+					return fail(err)
 				}
 				var prior mail.MessageSummary
-				if json.Unmarshal([]byte(raw), &prior) != nil || !reflect.DeepEqual(prior, m) {
-					return fail(ErrIncomplete)
+				if json.Unmarshal([]byte(raw), &prior) != nil {
+					return fail(&VerificationDiagnostic{Field: "stored_summary", Reference: m.Reference})
+				}
+				if field := summaryDifference(prior, m); field != "" {
+					return fail(&VerificationDiagnostic{Field: field, Reference: m.Reference})
 				}
 			}
 			// The adapter encodes observed count; additionally compare full scope count

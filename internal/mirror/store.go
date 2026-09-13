@@ -167,21 +167,22 @@ type Scope struct {
 	Absent    int    `json:"absent_from_folder"`
 }
 type Run struct {
-	PendingBodies        int          `json:"pending_bodies"`
-	Differences          []Difference `json:"differences"`
-	DifferencesTruncated bool         `json:"differences_truncated"`
-	Ambiguities          []Relation   `json:"ambiguities"`
-	AmbiguitiesTruncated bool         `json:"ambiguities_truncated"`
-	ID                   string       `json:"run_id"`
-	Account              string       `json:"account_id"`
-	State                string       `json:"state"`
-	Policy               string       `json:"body_policy"`
-	BodyLimit            int          `json:"body_limit"`
-	Created              string       `json:"created_at"`
-	Updated              string       `json:"updated_at"`
-	Error                string       `json:"error_code"`
-	Scopes               []Scope      `json:"scopes"`
-	Strategy             string       `json:"strategy"`
+	Diagnostic           *VerificationDiagnostic `json:"diagnostic,omitempty"`
+	PendingBodies        int                     `json:"pending_bodies"`
+	Differences          []Difference            `json:"differences"`
+	DifferencesTruncated bool                    `json:"differences_truncated"`
+	Ambiguities          []Relation              `json:"ambiguities"`
+	AmbiguitiesTruncated bool                    `json:"ambiguities_truncated"`
+	ID                   string                  `json:"run_id"`
+	Account              string                  `json:"account_id"`
+	State                string                  `json:"state"`
+	Policy               string                  `json:"body_policy"`
+	BodyLimit            int                     `json:"body_limit"`
+	Created              string                  `json:"created_at"`
+	Updated              string                  `json:"updated_at"`
+	Error                string                  `json:"error_code"`
+	Scopes               []Scope                 `json:"scopes"`
+	Strategy             string                  `json:"strategy"`
 }
 
 func (s *Store) Start(ctx context.Context, account string, folders []string, policy string, limit int) (Run, error) {
@@ -236,6 +237,14 @@ func (s *Store) Status(ctx context.Context, account, run string) (Run, error) {
 	e := s.db.QueryRowContext(ctx, "SELECT id,account,state,policy,body_limit,created,updated,error FROM runs WHERE account=? AND id=?", account, run).Scan(&r.ID, &r.Account, &r.State, &r.Policy, &r.BodyLimit, &r.Created, &r.Updated, &r.Error)
 	if e != nil {
 		return r, e
+	}
+	// Older runs store a plain error code; structured diagnostics are additive.
+	var failure struct {
+		Code       string                  `json:"code"`
+		Diagnostic *VerificationDiagnostic `json:"diagnostic"`
+	}
+	if json.Unmarshal([]byte(r.Error), &failure) == nil && failure.Code != "" {
+		r.Error, r.Diagnostic = failure.Code, failure.Diagnostic
 	}
 	rows, e := s.db.QueryContext(ctx, "SELECT folder,cursor,validity,complete,verified,published,observed,added,changed,absent FROM scopes WHERE run=? ORDER BY folder", run)
 	if e != nil {

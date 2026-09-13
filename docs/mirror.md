@@ -157,7 +157,20 @@ escolha lotes menores em servidores lentos. Leitura local também usa lock da CL
 Interrupção: reabra mesmo diretório, consulte `sync_status`, retome `run_id`.
 Se perdeu resposta inicial, chame `sync_status` somente com `account_id`: retorna
 execução mais recente, permitindo recuperar ID antes de retomar ou abandonar.
-Erro `scope_changed_restart_required`: abandone execução e inicie novo inventário.
+Erro `scope_changed_restart_required`: em alterações reais, abandone execução e
+inicie novo inventário. Exceção: execuções pausadas pelo falso conflito de fusos
+podem retomar o mesmo checkpoint após instalar o binário corrigido e reiniciar
+o servidor MCP. Consulte `sync_status` e use o mesmo `run_id`, com
+`page_size:100`, `max_pages:2` e `max_bodies:0`. Nenhuma edição do banco é necessária.
+Se houve mudança remota ou cursor obsoleto, abandone e inicie outra execução.
+
+`Date` e `InternalDate` são comparados por instante (`time.Time.Equal`), incluindo
+após persistência JSON/reabertura; demais campos mantêm comparação estrita.
+Divergência de resumo retorna `diagnostic.field` e `diagnostic.reference`
+(conta/pasta/UIDVALIDITY/UID), persistidos para `sync_status`, sem valores de
+cabeçalhos ou conteúdo. `reference` indica identidade ausente do staging;
+`stored_summary`, resumo persistido inválido. Outros erros de escopo podem
+retornar somente o código. Retomada bem-sucedida limpa diagnóstico anterior.
 `collection_failed`/`interrupted`: corrija disponibilidade ou reduza lote e retome.
 Se erro persistir por cursor obsoleto, abandone/reinicie. Abandonar preserva dados
 publicados, anotações e histórico; staging abandonado permanece para recuperação.
