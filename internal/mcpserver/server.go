@@ -16,6 +16,7 @@ import (
 	"github.com/wkoch/correio-mcp/internal/imap"
 	"github.com/wkoch/correio-mcp/internal/journal"
 	"github.com/wkoch/correio-mcp/internal/mail"
+	"github.com/wkoch/correio-mcp/internal/mirror"
 )
 
 type Reader interface {
@@ -53,7 +54,7 @@ type output[T any] struct {
 	Error *toolError `json:"error,omitempty"`
 }
 
-const Version = "0.2.0"
+const Version = "0.3.0"
 
 var ErrConfigurationChanged = errors.New("configuration changed")
 
@@ -150,6 +151,11 @@ func New(cfg config.Config, reader Reader) (*mcp.Server, error) {
 		return reader.GetMessage(ctx, a, in.Reference, n)
 	}); err != nil {
 		return nil, err
+	}
+	if local, ok := reader.(Mirror); ok {
+		if e := addMirror(server, gate, cfg, local, account); e != nil {
+			return nil, e
+		}
 	}
 	if drafter, ok := reader.(Drafter); ok {
 		if e := addDrafts(server, gate, cfg, drafter, account); e != nil {
@@ -275,6 +281,10 @@ func classify(err error) *toolError {
 		target        error
 		code, message string
 	}{
+		{mirror.ErrInput, "invalid_mirror_input", "Invalid local mirror arguments or account identity changed."},
+		{mirror.ErrBusy, "sync_busy", "Account has an active batch or unfinished run; inspect status, resume or abandon it."},
+		{mirror.ErrIncomplete, "scope_incomplete", "Scope changed or exceeded limits; previous published data preserved."},
+		{mirror.ErrStorage, "mirror_unavailable", "Private mirror database unavailable; check permissions and recovery documentation."},
 		{ErrConfigurationChanged, "configuration_changed", "Local configuration changed; restart this MCP session."},
 		{imap.ErrDraftInput, "invalid_draft", "Invalid draft arguments or unauthorized sender."},
 		{imap.ErrDraftUnsupported, "draft_format_unsupported", "Only plain-text drafts are supported; no HTML or attachments."},

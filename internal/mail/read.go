@@ -14,14 +14,17 @@ type FolderPage struct {
 	Limit      int      `json:"limit"`
 }
 type MessageSummary struct {
-	Reference Reference `json:"reference"`
-	Subject   string    `json:"subject"`
-	MessageID string    `json:"message_id,omitempty"`
-	From      []string  `json:"from"`
-	To        []string  `json:"to"`
-	Cc        []string  `json:"cc"`
-	Date      time.Time `json:"date"`
-	Flags     []string  `json:"flags"`
+	Reference    Reference `json:"reference"`
+	Subject      string    `json:"subject"`
+	MessageID    string    `json:"message_id,omitempty"`
+	From         []string  `json:"from"`
+	To           []string  `json:"to"`
+	Cc           []string  `json:"cc"`
+	Date         time.Time `json:"date"`
+	InternalDate time.Time `json:"internal_date"`
+	InReplyTo    []string  `json:"in_reply_to"`
+	References   []string  `json:"references"`
+	Flags        []string  `json:"flags"`
 }
 type SearchPage struct {
 	Messages   []MessageSummary `json:"messages"`

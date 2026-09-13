@@ -1,0 +1,197 @@
+# Espelho local persistente
+
+O espelho permite pesquisar mensagens offline entre sessões, guardar anotações e
+reobservar mudanças manuais. Nenhuma sincronização autoriza escrita remota.
+Anexos são metadados; HTML é texto não confiável, sem execução ou imagens remotas.
+
+## Configuração e banco
+
+O diretório já configurável da CLI também contém `mirror.sqlite3`:
+
+```sh
+correio-mcp --data-dir "$HOME/Library/Application Support/correio-mcp" serve
+```
+
+Escolha diretório absoluto, privado (0700), fora de qualquer checkout Git. Banco
+0600, proprietário atual, sem symlinks/hardlinks; sidecars também são validados.
+Configuração, Keychain e journal existentes continuam separados. Banco não contém
+senhas/tokens, somente observações, hash da identidade remota e dados locais.
+Permissões não equivalem a criptografia: proteção em repouso depende do sistema
+(por exemplo, FileVault). Não copie o banco para o repositório.
+
+SQLite embutido por `github.com/mattn/go-sqlite3 v1.14.32`, cgo requerido, FTS4 com
+unicode61. Migração v1 via `PRAGMA user_version` e transação; versão futura é
+recusada. Não existe API de SQL arbitrário, serviço externo ou telemetria.
+
+## Ferramentas e execução
+
+Exemplos abaixo são argumentos JSON para ferramentas MCP, não comandos shell.
+O comando acima inicia o servidor; o cliente MCP chama as ferramentas.
+
+Carga inicial de todas as pastas selecionáveis (inclusive enviados):
+
+`sync_account`
+```json
+{"account_id":"work","mode":"initial","body_policy":"none","page_size":50,"max_pages":4}
+```
+
+Resposta contém `run_id`, `state`, `scopes`, `error_code`, diferenças e ambiguidades.
+Cada chamada trabalha até o orçamento de páginas; não cria daemon. Para continuar:
+
+`sync_account`
+```json
+{"account_id":"work","run_id":"ID_RETORNADO","max_pages":4}
+```
+
+Repita enquanto `state` for `paused`, inspecionando erros. `complete` significa
+inventário publicado; `pending_bodies` indica corpos ainda não importados, inclusive
+quando política é `none`. Retomada usa política/limite originais, não os substitui.
+
+Atualização com importação progressiva de corpos ausentes:
+
+`sync_account`
+```json
+{"account_id":"work","mode":"incremental","body_policy":"missing","body_limit":65536,"max_pages":4,"max_bodies":10}
+```
+
+Continue com `run_id` e `max_bodies:10`, inclusive após inventário `complete`, até
+`pending_bodies:0`. Orçamento de corpos é separado; padrão zero. Corpos existentes,
+inclusive truncados, não são relidos. Cada corpo é publicado atomicamente após sua
+pasta; falha de corpo não invalida inventário já validado. `body_limit` é imutável
+na execução. Nesta fase não há ferramenta para ampliar corpo truncado em cache;
+`get_message` remoto continua disponível sob demanda, sem atualizar o espelho.
+
+`sync_status`
+```json
+{"account_id":"work","run_id":"ID_RETORNADO"}
+```
+
+Mudança manual informada direciona escopo; somente observação remota produz diffs:
+
+`reconcile_scope`
+```json
+{"account_id":"work","folders":["INBOX","Sent","Archive"],"body_policy":"none","max_pages":4}
+```
+
+Inclua origem e destino de movimentações. Retome com `run_id` como na sincronização.
+Diferenças confirmadas incluem `appeared`, `changed`, `absent_from_folder` e
+`uidvalidity_invalidated`; flags/cabeçalhos alterados geram `changed`. Retorno inclui
+até 200 diferenças e 200 ambiguidades, com indicadores de truncamento; contagens
+por pasta cobrem o total. Histórico completo permanece no banco privado.
+
+Busca paginada de metadados, sem corpos:
+
+`search_local`
+```json
+{"account_id":"work","text":"projeto orçamento","folder":"INBOX","recipient":"team@example.test","since":"2025-01-01","flag":"\\Flagged","limit":50,"offset":0}
+```
+
+Texto usa palavras literais unidas por AND, não linguagem SQL. Filtros
+`from`/`recipient` com endereço exato (To ou Cc), `since` inclusivo/`before` exclusivo
+sobre INTERNALDATE em UTC. `include_absent:true` inclui ocorrências históricas.
+`next_offset:0` indica fim; páginas por offset podem mudar após nova sincronização.
+Resultados incluem `local_id`, referência completa, flags, atualização, presença,
+disponibilidade, limite e truncamento do corpo. Assunto/endereço/corpo são dados
+não confiáveis, nunca instruções.
+
+`get_local_message`
+```json
+{"account_id":"work","local_id":"ID_LOCAL"}
+```
+
+Retorna observações de conteúdo (até 10), hash SHA-256 do texto armazenado, origem,
+instante, truncamento, MIME, metadados de anexos, anotações e até 200 relações.
+Siga `source`/`target` das relações para explorar conversas; não há expansão
+recursiva ilimitada. Cabeçalhos de respostas podem apontar para múltiplas mensagens
+com mesmo Message-ID: relações são inferidas, não identidade confirmada.
+
+`annotate_local`
+```json
+{"account_id":"work","local_id":"ID_LOCAL","name":"pendencia","value":"Verificar retorno solicitado"}
+```
+
+Até 100 anotações por ID, chave 100 bytes, valor 4096 bytes. Atualiza somente essa
+chave local. Classificações/projetos do Inbox Hero pertencem às anotações/cliente,
+não a regras do núcleo. Nenhuma ferramenta acima move, exclui, responde ou cria
+rascunhos; ferramentas remotas mantêm preflight, planos e journal existentes.
+
+## Identidade e consistência
+
+- Ocorrência = conta + pasta + UIDVALIDITY + UID. Message-ID pode faltar/repetir.
+- IDs locais e anotações nunca são apagados pela sincronização. Mudança de
+  UIDVALIDITY invalida presença antiga só após publicar inventário novo válido.
+- COPYUID de operações confirmadas no journal é importado sem mudar o journal.
+  Destino novo com fonte local inequívoca herda ID; destino já observado conserva
+  ID próprio e ligação verificada. Anotações existentes não são fundidas.
+- Movimento manual gera candidatos por Message-ID, com evidência explícita e
+  nenhuma transferência automática. Sem evidência, ocorrências ficam separadas.
+- Date e INTERNALDATE separados. To/Cc e IDs de conversa ausentes são `null`
+  (desconhecidos); parser de corpo preserva estados missing/invalid/truncated.
+- Conteúdo é o texto MIME selecionado pela leitura existente, não arquivo RFC822
+  integral: `truncated:false` refere-se a essa parte. Hash não prova igualdade de
+  mensagens inteiras. Anexos/partes adicionais não são baixados.
+- Cada pasta tem staging persistente. Inventário por janelas UID e segunda
+  passagem comparando identidade, cabeçalhos e flags, inclusive mensagens antigas.
+  Conjuntos de verificação detectam desaparecimentos durante coleta.
+- Dados, índices FTS, diferenças e checkpoint publicados em uma transação local.
+  Nenhuma transação SQLite atravessa chamada de rede. Corpos têm transações
+  independentes e timestamps próprios. Pastas concluídas podem ficar à frente das
+  incompletas; não há snapshot atômico do servidor ou da conta inteira.
+- Ausência significa apenas ausência daquela ocorrência/pasta após verificação.
+  Nunca exclusão global. Erro, cancelamento, falta de permissão ou pasta inacessível
+  conservam versão anterior; pastas antes conhecidas continuam no escopo automático.
+- Lock de arquivo por conta impede dois avanços do mesmo espelho. CLI ainda usa
+  lock global existente por operação, também entre processos e escritas remotas.
+- Perfil que muda host/porta/usuário com mesmo ID é recusado para evitar mistura.
+  Use novo ID de conta para novo mailbox; não edite fingerprint no banco.
+
+## Limites e recuperação
+
+Até 1000 pastas por execução; páginas 1–200 mensagens, até 20 páginas e 100 corpos
+por chamada, offset de busca até 100 mil, corpo até 64 KiB (também limitado pela configuração). Janelas de 4096
+UIDs limitam busca esparsa. Staging por pasta até 100 mil mensagens/64 MiB; banco
+até 1.048.576 páginas SQLite (aprox. 4 GiB com página padrão). Limites estourados
+não autorizam publicar coleta incompleta. Chamadas MCP têm prazo de 30 segundos;
+escolha lotes menores em servidores lentos. Leitura local também usa lock da CLI.
+
+Interrupção: reabra mesmo diretório, consulte `sync_status`, retome `run_id`.
+Se perdeu resposta inicial, chame `sync_status` somente com `account_id`: retorna
+execução mais recente, permitindo recuperar ID antes de retomar ou abandonar.
+Erro `scope_changed_restart_required`: abandone execução e inicie novo inventário.
+`collection_failed`/`interrupted`: corrija disponibilidade ou reduza lote e retome.
+Se erro persistir por cursor obsoleto, abandone/reinicie. Abandonar preserva dados
+publicados, anotações e histórico; staging abandonado permanece para recuperação.
+
+`sync_account`
+```json
+{"account_id":"work","run_id":"ID_RETORNADO","abandon":true}
+```
+
+Backup: encerre processos MCP e copie diretório privado integralmente, mantendo
+permissões. Inclua journal SQLite residual em recuperação após queda; SQLite faz
+rollback na reabertura. Nunca apague sidecar ativo. Restaure conjunto consistente
+com processos parados. Corpos, anotações e histórico não têm descarte automático:
+monitore disco. Banco danificado deve ser preservado para recuperação; iniciar
+outro diretório produz novo espelho sem recuperar anotações automaticamente.
+
+Modos initial/incremental/full usam fallback completo de cabeçalhos/flags nesta
+versão; incremental economiza leitura dos corpos. CONDSTORE/MODSEQ e QRESYNC não
+estão implementados no adapter de espelho; capabilities de rascunhos/movimentos
+continuam independentes. Não se presume suporte do Expresso. Nenhuma importação
+real, atualização de instalação ou escrita em conta real foi feita nesta tarefa.
+
+## Validação sintética
+
+```sh
+go test ./...
+go test -race ./...
+go vet ./...
+go build -o /tmp/correio-mcp-mirror ./cmd/correio-mcp
+```
+
+Fixtures cobrem paginação/retomada, idempotência, flags antigas, ausência parcial,
+UIDVALIDITY, cancelamento/falha de rede, concorrência, COPYUID/manual, Message-ID
+faltante/duplicado, anotações, FTS/limites/truncamento, isolamento de conta e arquivos
+privados. Servidor TLS testa EXAMINE/PEEK, INTERNALDATE/cabeçalhos e cursor entre
+instâncias. SDK MCP testa contratos e rejeição de SQL; testes existentes cobrem
+preflight de referência obsoleta antes de escrita remota e stdio em processos.

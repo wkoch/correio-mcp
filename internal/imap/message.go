@@ -39,7 +39,7 @@ func (s *Inspector) GetMessage(ctx context.Context, a config.Account, ref mail.R
 		if box.UIDValidity != ref.UIDValidity {
 			return ErrStaleReference
 		}
-		cmd := c.Fetch(protocol.UIDSetNum(protocol.UID(ref.UID)), &protocol.FetchOptions{UID: true, Envelope: true, Flags: true, BodyStructure: &protocol.FetchItemBodyStructure{Extended: true}})
+		cmd := c.Fetch(protocol.UIDSetNum(protocol.UID(ref.UID)), &protocol.FetchOptions{UID: true, Envelope: true, Flags: true, InternalDate: true, BodyStructure: &protocol.FetchItemBodyStructure{Extended: true}})
 		var meta *imapclient.FetchMessageBuffer
 		for msg := cmd.Next(); msg != nil; msg = cmd.Next() {
 			b, e := collectMetadata(c, msg)
@@ -69,7 +69,7 @@ func (s *Inspector) GetMessage(ctx context.Context, a config.Account, ref mail.R
 			return err
 		}
 		env := meta.Envelope
-		out = mail.MessageContent{MessageSummary: mail.MessageSummary{Reference: ref, Subject: env.Subject, MessageID: env.MessageID, Date: env.Date, From: []string{}, To: []string{}, Flags: []string{}}, BodyLimit: limit, Untrusted: true, Attachments: attachments}
+		out = mail.MessageContent{MessageSummary: mail.MessageSummary{Reference: ref, Subject: env.Subject, MessageID: env.MessageID, Date: env.Date, InternalDate: meta.InternalDate, From: []string{}, To: []string{}, Flags: []string{}}, BodyLimit: limit, Untrusted: true, Attachments: attachments}
 		for _, v := range env.From {
 			out.From = append(out.From, v.Addr())
 		}
@@ -177,6 +177,8 @@ func collectMetadata(c *imapclient.Client, msg *imapclient.FetchMessageData) (*i
 	b := new(imapclient.FetchMessageBuffer)
 	for item := msg.Next(); item != nil; item = msg.Next() {
 		switch v := item.(type) {
+		case imapclient.FetchItemDataInternalDate:
+			b.InternalDate = v.Time
 		case imapclient.FetchItemDataModSeq:
 			b.ModSeq = v.ModSeq
 		case imapclient.FetchItemDataUID:

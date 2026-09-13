@@ -155,7 +155,7 @@ func TestConcurrentStdioSessions(t *testing.T) {
 		}
 		defer p.s.Close()
 		listed, e := p.s.ListTools(ctx, nil)
-		if e != nil || len(listed.Tools) != 16 {
+		if e != nil || len(listed.Tools) != 22 {
 			t.Fatalf("list: %v %v", listed, e)
 		}
 		result, e := p.s.CallTool(ctx, &mcp.CallToolParams{Name: "account_status", Arguments: map[string]any{"account_id": "test"}})

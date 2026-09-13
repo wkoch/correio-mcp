@@ -35,3 +35,5 @@ As referências usam conta, pasta, UIDVALIDITY e UID; Message-ID não substitui 
 
 Respostas em rascunho: [configuração, ferramentas e aceite](docs/drafts.md).
 Revisões salvam nova versão, preservando anterior; envio permanece manual.
+
+Espelho persistente SQLite/FTS, sincronização e anotações locais: [guia e contratos MCP](docs/mirror.md).

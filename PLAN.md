@@ -136,3 +136,27 @@ D1: cabeçalhos/configuração; D2: planos/aplicação/revisão/MCP; D3: falhas/
 D1–D3 concluídas localmente em 2026-09-13, versão 0.2.0: testes/race/vet/build verdes;
 fuzz de cabeçalhos e scan sem vulnerabilidades alcançáveis. Aceite visual real e
 instalação/reinicialização pendentes, conforme docs/drafts.md.
+
+## 13. Espelho SQLite local (M1–M3)
+
+Escopo adicional autorizado em 2026-09-13: inventário persistente, corpos progressivos,
+FTS, reconciliação e anotações locais, sem acessar contas reais nesta implementação.
+`internal/mirror` separa observação IMAP, staging, identidade local, conteúdo e
+anotações do journal operacional. SQLite/FTS4 via go-sqlite3 v1.14.32 (cgo,
+compatível com toolchain macOS já necessário para Keychain); schema v1 transacional.
+
+M1: armazenamento privado, publicação por pasta, identidade, FTS, retomada.
+M2: adapter UID/EXAMINE/PEEK, verificação paginada, COPYUID do journal, seis tools MCP.
+M3: falhas, concorrência, limites, documentação e verificações finais.
+
+RED observado: API de armazenamento inexistente; corpo não avançava após inventário;
+erro anterior impedia retomada; COPYUID perdido antes de inventariar destino;
+ID local de destino não preservava anotações; perfil reconfigurado reutilizava conta.
+GREEN: regressões corrigidas e suíte geral aprovada durante desenvolvimento.
+Validação final, limites e comandos em docs/mirror.md. CONDSTORE/QRESYNC não usados
+neste adapter; fallback completo verifica mensagens antigas sem reler corpos já
+armazenados. Consistência por pasta, sem alegar snapshot atômico do servidor.
+
+M1–M3 concluídas localmente, versão 0.3.0. Verificação persistida obrigatória para publicação;
+recuperação de run_id após resposta perdida. Testes/race, vet, build e scan Go verdes;
+scan não cobre C embutido do SQLite. Instalação e carga real posteriores, fora desta tarefa.
