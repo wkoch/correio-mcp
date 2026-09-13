@@ -199,8 +199,9 @@ Após testes, pare sessões que usam binário instalado. No terminal local, subs
 executável configurado (por exemplo, `install -m 755 /tmp/correio-mcp-drafts ~/.local/bin/correio-mcp`).
 Reinicie integração MCP no Codex e abra nova sessão. `tools/list` deve expor 16
 ferramentas, incluindo cinco de rascunhos. Configuração/Keychain/journal permanecem
-no mesmo diretório; não crie journal alternativo por sessão. Esta entrega não
-substituiu binário instalado nem escreveu na conta real automaticamente.
+no mesmo diretório; não crie journal alternativo por sessão. Em 2026-09-13, após autorização, instalação local foi atualizada para 0.2.0 com
+backup; nova instância confirmou 16 ferramentas. Reinício do Codex permanece
+necessário para processos antigos. Nenhuma escrita na conta real executada.
 
 ## Aceite controlado Apple Mail / Expresso — pendente
 
