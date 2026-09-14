@@ -222,7 +222,7 @@ func TestChangedVerificationAndCancellationPreserveScope(t *testing.T) {
 	f.hook = cancel
 	q.RunID = ""
 	r, e := s.Advance(ctx, f, config.Account{ID: "a"}, SyncRequest{AccountID: "a", Folders: []string{"INBOX"}})
-	if e != nil || r.Error != "interrupted" {
+	if e != nil || r.Error != "collection_interrupted" {
 		t.Fatal(r, e)
 	}
 }
@@ -292,5 +292,18 @@ func TestConversationTargetObservedInLaterFolder(t *testing.T) {
 	}
 	if !found {
 		t.Fatal("later conversation parent missing", local)
+	}
+}
+
+func TestVerifiedResumeSkipsInventory(t *testing.T) {
+	s, f := setup(t)
+	r := advance(t, s, f, SyncRequest{Folders: []string{"INBOX"}, PageSize: 100, MaxPages: 1})
+	if err := s.verifyPage(context.Background(), r.ID, "INBOX", InventoryPage{Messages: f.items["INBOX"], Validity: 1, Complete: true}); err != nil {
+		t.Fatal(err)
+	}
+	f.fail = true
+	r = advance(t, s, f, SyncRequest{RunID: r.ID, MaxPages: 1})
+	if r.State != "complete" {
+		t.Fatalf("verified checkpoint re-read inventory: %+v", r)
 	}
 }

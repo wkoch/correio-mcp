@@ -162,6 +162,21 @@ func TestPublishRollbackPreservesIndexAndCheckpoint(t *testing.T) {
 	if checkpoint != first.ID {
 		t.Fatal("checkpoint advanced")
 	}
+	if r.Error != "publication_failed" || !r.Scopes[0].Verified {
+		t.Fatal(r)
+	}
+	if _, err := s.db.Exec("DROP TRIGGER fail_publish"); err != nil {
+		t.Fatal(err)
+	}
+	f.fail = true
+	r = advance(t, s, f, SyncRequest{RunID: r.ID, MaxPages: 1})
+	if r.State != "complete" {
+		t.Fatal(r)
+	}
+	again := advance(t, s, f, SyncRequest{RunID: r.ID, MaxPages: 1})
+	if len(again.Differences) != len(r.Differences) {
+		t.Fatal("duplicated changes")
+	}
 }
 func TestResumeAfterDatabaseReopen(t *testing.T) {
 	s, f := setup(t)

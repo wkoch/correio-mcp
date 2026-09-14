@@ -5,11 +5,21 @@ import (
 	"database/sql"
 	"encoding/json"
 	"github.com/wkoch/correio-mcp/internal/mail"
+	"log/slog"
+	"time"
 )
 
 // Publish changes the observed folder, FTS and checkpoint in one transaction.
 // Never deletes identities, annotations, content or operation history.
-func (s *Store) Publish(ctx context.Context, run, folder string) error {
+func (s *Store) Publish(ctx context.Context, run, folder string) (result error) {
+	started := time.Now()
+	phase := "staging"
+	count := 0
+	var ftsTime, participantTime time.Duration
+	defer func() {
+		slog.Info("mirror publication", "phase", phase, "messages", count, "duration_ms", time.Since(started).Milliseconds(), "fts_ms", ftsTime.Milliseconds(), "participants_ms", participantTime.Milliseconds(), "success", result == nil)
+	}()
+
 	tx, e := s.db.BeginTx(ctx, nil)
 	if e != nil {
 		return e
@@ -46,6 +56,8 @@ func (s *Store) Publish(ctx context.Context, run, folder string) error {
 	if e != nil {
 		return e
 	}
+	count = len(entries)
+	phase = "occurrences"
 	now := stamp()
 	added, changed := 0, 0
 	for _, x := range entries {
@@ -87,6 +99,7 @@ func (s *Store) Publish(ctx context.Context, run, folder string) error {
 		if kind == "" {
 			continue
 		}
+		participantStart := time.Now()
 		if _, e = tx.ExecContext(ctx, "DELETE FROM participants WHERE occurrence=?", x.k); e != nil {
 			return e
 		}
@@ -97,13 +110,17 @@ func (s *Store) Publish(ctx context.Context, run, folder string) error {
 				}
 			}
 		}
+		participantTime += time.Since(participantStart)
+		ftsStart := time.Now()
 		if _, e = tx.ExecContext(ctx, "DELETE FROM search WHERE docid=(SELECT rowid FROM occurrences WHERE key=?)", x.k); e != nil {
 			return e
 		}
 		if _, e = tx.ExecContext(ctx, "INSERT INTO search(docid,key,subject,body) VALUES((SELECT rowid FROM occurrences WHERE key=?),?,?,COALESCE((SELECT json_extract(data,'$.body') FROM content WHERE occurrence=?),''))", x.k, x.k, m.Subject, x.k); e != nil {
 			return e
 		}
+		ftsTime += time.Since(ftsStart)
 	}
+	phase = "reconciliation"
 	res, e := tx.ExecContext(ctx, `INSERT INTO changes SELECT ?,key,CASE WHEN validity<>? THEN 'uidvalidity_invalidated' ELSE 'absent_from_folder' END,summary,NULL,? FROM occurrences WHERE account=? AND folder=? AND present=1 AND key NOT IN (SELECT key FROM staging WHERE run=? AND folder=?)`, run, validity, now, account, folder, run, folder)
 	if e != nil {
 		return e
@@ -118,19 +135,23 @@ func (s *Store) Publish(ctx context.Context, run, folder string) error {
 	if _, e = tx.ExecContext(ctx, "INSERT INTO folders VALUES(?,?,?,?,?) ON CONFLICT(account,name) DO UPDATE SET validity=excluded.validity,last_sync=excluded.last_sync,checkpoint=excluded.checkpoint", account, folder, validity, now, run); e != nil {
 		return e
 	}
+	phase = "relations"
+	relationStart := time.Now()
 	// Message-ID only yields candidate edges, including duplicate IDs. No identity merge.
 	if _, e = tx.ExecContext(ctx, `INSERT OR IGNORE INTO relations SELECT a.local_id,b.local_id,'possible_same_message','inferred','equal Message-ID; identity unverified' FROM occurrences a JOIN occurrences b ON a.account=b.account AND a.message_id=b.message_id AND a.local_id<>b.local_id WHERE a.account=? AND a.folder=? AND a.message_id<>'' LIMIT 10000`, account, folder); e != nil {
 		return e
 	}
-	if _, e = tx.ExecContext(ctx, `INSERT OR IGNORE INTO relations SELECT a.local_id,b.local_id,'reply','inferred','In-Reply-To/References header; duplicate IDs possible' FROM occurrences a JOIN json_each(json_extract(a.summary,'$.references')) ref JOIN occurrences b ON b.account=a.account AND b.message_id=ref.value AND b.local_id<>a.local_id WHERE a.account=? AND (a.folder=? OR b.folder=?) LIMIT 10000`, account, folder, folder); e != nil {
+	if _, e = tx.ExecContext(ctx, `INSERT OR IGNORE INTO relations SELECT a.local_id,b.local_id,'reply','inferred','In-Reply-To/References header; duplicate IDs possible' FROM occurrences a CROSS JOIN json_each(json_extract(a.summary,'$.references')) ref CROSS JOIN occurrences b INDEXED BY occurrence_message ON b.account=a.account AND b.message_id=ref.value AND b.local_id<>a.local_id WHERE a.account=? AND (a.folder=? OR b.folder=?) LIMIT 10000`, account, folder, folder); e != nil {
 		return e
 	}
-	if _, e = tx.ExecContext(ctx, `INSERT OR IGNORE INTO relations SELECT a.local_id,b.local_id,'reply','inferred','In-Reply-To header; duplicate IDs possible' FROM occurrences a JOIN json_each(json_extract(a.summary,'$.in_reply_to')) ref JOIN occurrences b ON b.account=a.account AND b.message_id=ref.value AND b.local_id<>a.local_id WHERE a.account=? AND (a.folder=? OR b.folder=?) LIMIT 10000`, account, folder, folder); e != nil {
+	if _, e = tx.ExecContext(ctx, `INSERT OR IGNORE INTO relations SELECT a.local_id,b.local_id,'reply','inferred','In-Reply-To header; duplicate IDs possible' FROM occurrences a CROSS JOIN json_each(json_extract(a.summary,'$.in_reply_to')) ref CROSS JOIN occurrences b INDEXED BY occurrence_message ON b.account=a.account AND b.message_id=ref.value AND b.local_id<>a.local_id WHERE a.account=? AND (a.folder=? OR b.folder=?) LIMIT 10000`, account, folder, folder); e != nil {
 		return e
 	}
 	if _, e = tx.ExecContext(ctx, `INSERT OR IGNORE INTO relations SELECT a.local_id,b.local_id,'move','verified','COPYUID journal operation '||m.operation FROM mappings m JOIN occurrences a ON a.key=m.source JOIN occurrences b ON b.key=m.target WHERE a.account=?`, account); e != nil {
 		return e
 	}
+	slog.Info("mirror publication relations", "duration_ms", time.Since(relationStart).Milliseconds(), "messages", count)
+	phase = "commit"
 	if _, e = tx.ExecContext(ctx, "UPDATE scopes SET published=1,added=?,changed=?,absent=?,cursor='' WHERE run=? AND folder=?", added, changed, absent, run, folder); e != nil {
 		return e
 	}

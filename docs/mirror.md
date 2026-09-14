@@ -226,3 +226,19 @@ faltante/duplicado, anotações, FTS/limites/truncamento, isolamento de conta e 
 privados. Servidor TLS testa EXAMINE/PEEK, INTERNALDATE/cabeçalhos e cursor entre
 instâncias. SDK MCP testa contratos e rejeição de SQL; testes existentes cobrem
 preflight de referência obsoleta antes de escrita remota e stdio em processos.
+
+
+### Publicação e retomada (0.3.3)
+
+`verified: true` representa observação histórica já comparada, não snapshot vivo do
+servidor. O checkpoint `publish:` aguarda publicação atômica; checkpoints antigos
+`verify:` com `verified: true` também são reaproveitados. Mudanças posteriores são
+observadas em nova execução. Execuções abandonadas não são retomadas.
+Quando a verificação esgota `max_pages` ou o lote consome um segundo, a próxima chamada publica sem IMAP,
+preservando o orçamento MCP de 30 segundos. Repetir `run_id` até `complete`.
+Erros identificam fase (`collection`, `verification`, `publication`) e categoria
+(`failed`, `interrupted`, `timeout`). Falha na publicação mantém staging validado e
+versão anteriormente publicada. Logs stderr registram duração, fase e contagens,
+sem conteúdo de mensagens; incluem tempos de participantes, FTS e relações.
+As consultas de referências expandem JSON antes da busca pelo índice de
+conta/Message-ID, evitando produto entre ocorrências antes da expansão.

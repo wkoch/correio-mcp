@@ -8,8 +8,10 @@ import (
 	"github.com/wkoch/correio-mcp/internal/config"
 	"github.com/wkoch/correio-mcp/internal/mail"
 	"golang.org/x/sys/unix"
+	"log/slog"
 	"os"
 	"path/filepath"
+	"time"
 )
 
 // InventoryPage is bounded, resumable and includes validity even for empty folders.
@@ -169,10 +171,20 @@ func (s *Store) Advance(ctx context.Context, src Source, a config.Account, q Syn
 	if e != nil {
 		return r, e
 	}
+	phase := "collection"
+	phaseStart := time.Now()
+	reportPhase := func() {
+		slog.Info("mirror sync phase", "phase", phase, "duration_ms", time.Since(phaseStart).Milliseconds())
+	}
+	setPhase := func(next string) { reportPhase(); phase = next; phaseStart = time.Now() }
+	defer func() { reportPhase() }()
 	fail := func(err error) (Run, error) {
-		code := "collection_failed"
+		code := phase + "_failed"
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-			code = "interrupted"
+			code = phase + "_interrupted"
+			if errors.Is(err, context.DeadlineExceeded) {
+				code = phase + "_timeout"
+			}
 		}
 		if errors.Is(err, ErrIncomplete) {
 			code = "scope_changed_restart_required"
@@ -205,11 +217,13 @@ func (s *Store) Advance(ctx context.Context, src Source, a config.Account, q Syn
 	if _, e = s.db.ExecContext(ctx, "UPDATE runs SET error='' WHERE id=?", r.ID); e != nil {
 		return r, e
 	}
+	batchStart := time.Now()
 	pages := 0
 	for _, f := range r.Scopes {
 		if f.Published {
 			continue
 		}
+		setPhase("collection")
 		cursor := f.Cursor
 		for !f.Complete && pages < q.MaxPages {
 			if err := ctx.Err(); err != nil {
@@ -238,13 +252,14 @@ func (s *Store) Advance(ctx context.Context, src Source, a config.Account, q Syn
 		if len(cursor) >= 7 && cursor[:7] == "verify:" {
 			verifyCursor = cursor[7:]
 		}
-		if len(cursor) < 7 || cursor[:7] != "verify:" {
+		if !f.Verified && (len(cursor) < 7 || cursor[:7] != "verify:") {
 			if _, e = s.db.ExecContext(ctx, "UPDATE scopes SET cursor='verify:' WHERE run=? AND folder=?", r.ID, f.Folder); e != nil {
 				return r, e
 			}
 		}
-		verified := false
-		for pages < q.MaxPages {
+		verified := f.Verified
+		setPhase("verification")
+		for !verified && pages < q.MaxPages {
 			p, err := src.Inventory(ctx, a, f.Folder, verifyCursor, q.PageSize)
 			pages++
 			if err != nil {
@@ -279,6 +294,12 @@ func (s *Store) Advance(ctx context.Context, src Source, a config.Account, q Syn
 		if !verified {
 			break
 		}
+		// A verified scope is a historical observation, not a live snapshot.
+		// Reuse it on retry; a new run is required to observe subsequent changes.
+		if !f.Verified && (pages >= q.MaxPages || time.Since(batchStart) >= time.Second) {
+			break
+		}
+		setPhase("publication")
 		if e = s.Publish(ctx, r.ID, f.Folder); e != nil {
 			return fail(e)
 		}
@@ -316,7 +337,7 @@ func (s *Store) verifyPage(ctx context.Context, run, folder string, p InventoryP
 			return ErrIncomplete
 		}
 	}
-	if _, e = tx.ExecContext(ctx, "UPDATE scopes SET cursor=?,verified=? WHERE run=? AND folder=?", "verify:"+p.Cursor, p.Complete, run, folder); e != nil {
+	if _, e = tx.ExecContext(ctx, "UPDATE scopes SET cursor=?,verified=? WHERE run=? AND folder=?", verificationCheckpoint(p), p.Complete, run, folder); e != nil {
 		return e
 	}
 	return tx.Commit()
@@ -358,4 +379,11 @@ func (s *Store) importBodies(ctx context.Context, src Source, a config.Account, 
 		}
 	}
 	return nil
+}
+
+func verificationCheckpoint(p InventoryPage) string {
+	if p.Complete {
+		return "publish:"
+	}
+	return "verify:" + p.Cursor
 }
