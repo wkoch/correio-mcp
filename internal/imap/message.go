@@ -12,8 +12,8 @@ import (
 )
 
 var (
-	ErrStaleReference  = errors.New("message UIDVALIDITY has changed")
-	ErrMessageNotFound = errors.New("message no longer exists")
+	ErrStaleReference  = &mail.ReadFailure{Code: "stale_reference", Message: "message UIDVALIDITY has changed", Retryable: false}
+	ErrMessageNotFound = &mail.ReadFailure{Code: "message_not_found", Message: "message no longer exists", Retryable: false}
 )
 
 // GetMessage retrieves one textual presentation. HTML is returned as untrusted data.

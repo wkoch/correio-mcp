@@ -9,6 +9,7 @@ import (
 )
 
 type Query struct {
+	BodyState     string `json:"body_state,omitempty"`
 	AccountID     string `json:"account_id"`
 	Text          string `json:"text,omitempty"`
 	Folder        string `json:"folder,omitempty"`
@@ -22,7 +23,10 @@ type Query struct {
 	IncludeAbsent bool   `json:"include_absent,omitempty"`
 }
 type Hit struct {
-	LocalID string `json:"local_id"`
+	BodyState     string `json:"body_state"`
+	BodyErrorCode string `json:"body_error_code,omitempty"`
+	BodyAttempts  int    `json:"body_attempts"`
+	LocalID       string `json:"local_id"`
 	mail.MessageSummary
 	Present    bool   `json:"present"`
 	ObservedAt string `json:"observed_at"`
@@ -48,8 +52,16 @@ func (s *Store) Search(ctx context.Context, q Query) (Page, error) {
 	if mail.ValidateAccountID(q.AccountID) != nil || q.Limit < 1 || q.Limit > 200 || q.Offset < 0 || q.Offset > 100000 || len(q.Text) > 1000 || len(q.From) > 320 || len(q.Recipient) > 320 || len(q.Flag) > 100 {
 		return out, ErrInput
 	}
+	if q.BodyState != "" && q.BodyState != "pending" && q.BodyState != "imported" && q.BodyState != "failed" {
+		return out, ErrInput
+	}
 	where := "o.account=?"
 	args := []any{q.AccountID}
+	const stateSQL = "CASE WHEN c.occurrence IS NOT NULL THEN 'imported' WHEN b.occurrence IS NOT NULL AND (b.retryable=0 OR b.attempts>=3) THEN 'failed' ELSE 'pending' END"
+	if q.BodyState != "" {
+		where += " AND (" + stateSQL + ")=?"
+		args = append(args, q.BodyState)
+	}
 	if !q.IncludeAbsent {
 		where += " AND o.present=1"
 	}
@@ -86,7 +98,7 @@ func (s *Store) Search(ctx context.Context, q Query) (Page, error) {
 		args = append(args, q.Flag)
 	}
 	args = append(args, q.Limit+1, q.Offset)
-	rows, e := s.db.QueryContext(ctx, `SELECT o.local_id,o.summary,o.present,o.observed_at,f.last_sync,c.occurrence IS NOT NULL,COALESCE(json_extract(c.data,'$.truncated'),0),COALESCE(json_extract(c.data,'$.body_limit'),0) FROM occurrences o JOIN folders f ON f.account=o.account AND f.name=o.folder LEFT JOIN content c ON c.occurrence=o.key WHERE `+where+` ORDER BY o.internal_date DESC,o.key LIMIT ? OFFSET ?`, args...)
+	rows, e := s.db.QueryContext(ctx, `SELECT o.local_id,o.summary,o.present,o.observed_at,f.last_sync,c.occurrence IS NOT NULL,COALESCE(json_extract(c.data,'$.truncated'),0),COALESCE(json_extract(c.data,'$.body_limit'),0),`+stateSQL+`,COALESCE(b.code,''),COALESCE(b.attempts,0) FROM occurrences o JOIN folders f ON f.account=o.account AND f.name=o.folder LEFT JOIN content c ON c.occurrence=o.key LEFT JOIN body_failures b ON b.occurrence=o.key WHERE `+where+` ORDER BY o.internal_date DESC,o.key LIMIT ? OFFSET ?`, args...)
 	if e != nil {
 		return out, e
 	}
@@ -95,7 +107,7 @@ func (s *Store) Search(ctx context.Context, q Query) (Page, error) {
 		var h Hit
 		var raw string
 		h.Untrusted = true
-		if e = rows.Scan(&h.LocalID, &raw, &h.Present, &h.ObservedAt, &h.LastSync, &h.HasBody, &h.Truncated, &h.BodyLimit); e != nil {
+		if e = rows.Scan(&h.LocalID, &raw, &h.Present, &h.ObservedAt, &h.LastSync, &h.HasBody, &h.Truncated, &h.BodyLimit, &h.BodyState, &h.BodyErrorCode, &h.BodyAttempts); e != nil {
 			return out, e
 		}
 		if json.Unmarshal([]byte(raw), &h.MessageSummary) != nil {

@@ -174,6 +174,9 @@ func (s *Store) PutContent(ctx context.Context, m mail.MessageContent) error {
 	if _, e = tx.ExecContext(ctx, "INSERT INTO content VALUES(?,?,?,?,?) ON CONFLICT(occurrence) DO UPDATE SET data=excluded.data,body_hash=excluded.body_hash,origin=excluded.origin,observed_at=excluded.observed_at", k, encode(m), hash(m.Body), "IMAP BODY.PEEK selected MIME text part", stamp()); e != nil {
 		return e
 	}
+	if _, e = tx.ExecContext(ctx, "DELETE FROM body_failures WHERE occurrence=?", k); e != nil {
+		return e
+	}
 	if _, e = tx.ExecContext(ctx, "UPDATE search SET body=? WHERE docid=(SELECT rowid FROM occurrences WHERE key=?)", m.Body, k); e != nil {
 		return e
 	}

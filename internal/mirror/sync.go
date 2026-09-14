@@ -28,16 +28,17 @@ type Source interface {
 	GetMessage(context.Context, config.Account, mail.Reference, int) (mail.MessageContent, error)
 }
 type SyncRequest struct {
-	AccountID  string   `json:"account_id"`
-	RunID      string   `json:"run_id,omitempty"`
-	Folders    []string `json:"folders,omitempty"`
-	Mode       string   `json:"mode,omitempty"`
-	BodyPolicy string   `json:"body_policy,omitempty"`
-	BodyLimit  int      `json:"body_limit,omitempty"`
-	PageSize   int      `json:"page_size,omitempty"`
-	MaxPages   int      `json:"max_pages,omitempty"`
-	MaxBodies  int      `json:"max_bodies,omitempty"`
-	Abandon    bool     `json:"abandon,omitempty"`
+	RetryBodyFailures bool     `json:"retry_body_failures,omitempty"`
+	AccountID         string   `json:"account_id"`
+	RunID             string   `json:"run_id,omitempty"`
+	Folders           []string `json:"folders,omitempty"`
+	Mode              string   `json:"mode,omitempty"`
+	BodyPolicy        string   `json:"body_policy,omitempty"`
+	BodyLimit         int      `json:"body_limit,omitempty"`
+	PageSize          int      `json:"page_size,omitempty"`
+	MaxPages          int      `json:"max_pages,omitempty"`
+	MaxBodies         int      `json:"max_bodies,omitempty"`
+	Abandon           bool     `json:"abandon,omitempty"`
 }
 
 // Advance performs a bounded batch. The CLI holds its durable process lock across
@@ -205,7 +206,8 @@ func (s *Store) Advance(ctx context.Context, src Source, a config.Account, q Syn
 	}
 	if r.State != "paused" {
 		if r.State == "complete" && r.Policy == "missing" && q.MaxBodies > 0 {
-			if e = s.importBodies(ctx, src, a, r, q.MaxBodies); e != nil {
+			setPhase("body_import")
+			if e = s.importBodies(ctx, src, a, r, q.MaxBodies, q.RetryBodyFailures); e != nil {
 				return fail(e)
 			}
 			if _, e = s.db.ExecContext(ctx, "UPDATE runs SET error='',updated=? WHERE id=?", stamp(), r.ID); e != nil {
@@ -311,7 +313,8 @@ func (s *Store) Advance(ctx context.Context, src Source, a config.Account, q Syn
 	// Content is progressive, immutable-by-reference and separately atomic. An
 	// inventory failure never overwrites an existing body or a valid folder scope.
 	if r.Policy == "missing" && q.MaxBodies > 0 {
-		if e = s.importBodies(ctx, src, a, r, q.MaxBodies); e != nil {
+		setPhase("body_import")
+		if e = s.importBodies(ctx, src, a, r, q.MaxBodies, q.RetryBodyFailures); e != nil {
 			return fail(e)
 		}
 	}
@@ -342,22 +345,25 @@ func (s *Store) verifyPage(ctx context.Context, run, folder string, p InventoryP
 	}
 	return tx.Commit()
 }
-func (s *Store) importBodies(ctx context.Context, src Source, a config.Account, r Run, limit int) error {
-	rows, e := s.db.QueryContext(ctx, `SELECT o.summary FROM occurrences o JOIN scopes f ON f.folder=o.folder AND f.run=? AND f.published=1 LEFT JOIN content c ON c.occurrence=o.key WHERE o.account=? AND o.present=1 AND c.occurrence IS NULL ORDER BY o.key LIMIT ?`, r.ID, a.ID, limit)
+func (s *Store) importBodies(ctx context.Context, src Source, a config.Account, r Run, limit int, retry bool) error {
+	rows, e := s.db.QueryContext(ctx, `SELECT o.summary,COALESCE(b.attempts,0) FROM occurrences o JOIN scopes f ON f.folder=o.folder AND f.run=? AND f.published=1 LEFT JOIN content c ON c.occurrence=o.key LEFT JOIN body_failures b ON b.occurrence=o.key WHERE o.account=? AND o.present=1 AND c.occurrence IS NULL AND (b.occurrence IS NULL OR (b.retryable=1 AND b.attempts<3) OR ?) ORDER BY COALESCE(b.attempts,0),o.key LIMIT ?`, r.ID, a.ID, retry, limit)
 	if e != nil {
 		return e
 	}
 	var messages []mail.MessageSummary
+	var attempts []int
 	for rows.Next() {
 		var raw string
 		var m mail.MessageSummary
-		if e = rows.Scan(&raw); e != nil {
+		var attempt int
+		if e = rows.Scan(&raw, &attempt); e != nil {
 			break
 		}
 		if e = json.Unmarshal([]byte(raw), &m); e != nil {
 			break
 		}
 		messages = append(messages, m)
+		attempts = append(attempts, attempt)
 	}
 	if e == nil {
 		e = rows.Err()
@@ -366,13 +372,26 @@ func (s *Store) importBodies(ctx context.Context, src Source, a config.Account, 
 	if e != nil {
 		return e
 	}
-	for _, m := range messages {
-		body, err := src.GetMessage(ctx, a, m.Reference, r.BodyLimit)
-		if err != nil {
+	for i, m := range messages {
+		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if body.Reference != m.Reference {
-			return ErrIncomplete
+		body, err := src.GetMessage(ctx, a, m.Reference, r.BodyLimit)
+		if err == nil && body.Reference != m.Reference {
+			err = &mail.ReadFailure{Code: "reference_mismatch", Message: "Body reference mismatch"}
+		}
+		if err != nil {
+			attempt := attempts[i] + 1
+			if retry {
+				attempt = 1
+			}
+			if saveErr := s.recordBodyFailure(context.WithoutCancel(ctx), m.Reference, err, attempt); saveErr != nil {
+				return saveErr
+			}
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			continue
 		}
 		if err = s.PutContent(ctx, body); err != nil {
 			return err

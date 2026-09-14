@@ -2,7 +2,6 @@ package imap
 
 import (
 	"bytes"
-	"errors"
 	"io"
 	"strconv"
 	"strings"
@@ -14,7 +13,7 @@ import (
 	"github.com/wkoch/correio-mcp/internal/mail"
 )
 
-var ErrMIME = errors.New("invalid or unsupported MIME content")
+var ErrMIME = &mail.ReadFailure{Code: "invalid_mime", Message: "invalid or unsupported MIME content", Retryable: false}
 
 type textPart struct {
 	path []int

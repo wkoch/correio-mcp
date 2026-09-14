@@ -21,8 +21,8 @@ import (
 )
 
 var ErrCursor = errors.New("invalid, expired or incompatible cursor")
-var ErrRead = errors.New("IMAP read failed")
-var ErrReadLimit = errors.New("IMAP response exceeds read limit")
+var ErrRead = &mail.ReadFailure{Code: "read_failed", Message: "IMAP read failed", Retryable: true}
+var ErrReadLimit = &mail.ReadFailure{Code: "read_limit", Message: "IMAP response exceeds read limit", Retryable: false}
 
 type SearchQuery struct {
 	Folder   string   `json:"folder"`

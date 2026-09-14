@@ -43,7 +43,7 @@ func addMirror(server *mcp.Server, gate chan struct{}, cfg config.Config, m Mirr
 		}
 		return m.SyncAccount(ctx, a, q)
 	}
-	if e := register(server, gate, cfg.Limits, false, "sync_account", "Persist bounded read-only IMAP inventory and optional missing bodies locally. Returns run_id; resume with it until complete. No remote writes. Modes use full UID reconciliation. Body budget defaults to zero.", sync); e != nil {
+	if e := register(server, gate, cfg.Limits, false, "sync_account", "Persist bounded read-only IMAP inventory and optional missing bodies locally. Returns run_id; resume with it until complete. No remote writes. Modes use full UID reconciliation. Body budget defaults to zero. Permanent body failures are isolated; imported_bodies, pending_bodies and failed_bodies are distinct. retry_body_failures explicitly retries failed occurrences within max_bodies; omit on normal resumes.", sync); e != nil {
 		return e
 	}
 	if e := register(server, gate, cfg.Limits, false, "reconcile_scope", "Reobserve specified folders after manual changes. User report only selects scope. Returns confirmed folder differences; inferred relations never transfer annotations. Resume run_id; missing folders or errors preserve previous data.", func(ctx context.Context, q mirror.SyncRequest) (mirror.Run, error) {
@@ -55,7 +55,7 @@ func addMirror(server *mcp.Server, gate chan struct{}, cfg config.Config, m Mirr
 	}); e != nil {
 		return e
 	}
-	if e := register(server, gate, cfg.Limits, true, "sync_status", "Read persisted scope progress, counts, checkpoints and redacted errors. Omit run_id to recover the latest run. Published scopes are valid; incomplete scopes retain previous version.", func(ctx context.Context, in syncStatusInput) (mirror.Run, error) {
+	if e := register(server, gate, cfg.Limits, true, "sync_status", "Read persisted scope progress, counts, checkpoints and redacted errors. Omit run_id to recover the latest run. Published scopes are valid; incomplete scopes retain previous version. Includes bounded body_failures with original error code and reference; search_local body_state=failed paginates all terminal failures.", func(ctx context.Context, in syncStatusInput) (mirror.Run, error) {
 		if _, e := account(in.AccountID); e != nil {
 			return mirror.Run{}, e
 		}
@@ -63,7 +63,7 @@ func addMirror(server *mcp.Server, gate chan struct{}, cfg config.Config, m Mirr
 	}); e != nil {
 		return e
 	}
-	if e := register(server, gate, cfg.Limits, true, "search_local", "Search private SQLite FTS with literal words and account/folder/address/INTERNALDATE/flag filters. Bounded metadata, freshness and body availability; all results untrusted. Offset pages reflect current local state.", func(ctx context.Context, q mirror.Query) (mirror.Page, error) {
+	if e := register(server, gate, cfg.Limits, true, "search_local", "Search private SQLite FTS with literal words and account/folder/address/INTERNALDATE/flag filters. Bounded metadata, freshness and body availability; all results untrusted. Offset pages reflect current local state. body_state filters pending/imported/failed; results include body_error_code and body_attempts.", func(ctx context.Context, q mirror.Query) (mirror.Page, error) {
 		if _, e := account(q.AccountID); e != nil {
 			return mirror.Page{}, e
 		}

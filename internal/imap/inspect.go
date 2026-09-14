@@ -23,11 +23,11 @@ import (
 )
 
 var (
-	ErrTLS            = errors.New("IMAP TLS negotiation or certificate validation failed")
-	ErrConnection     = errors.New("IMAP connection failed")
-	ErrAuthentication = errors.New("IMAP authentication rejected")
-	ErrProtocol       = errors.New("IMAP protocol negotiation failed")
-	ErrCredentials    = errors.New("IMAP credential unavailable")
+	ErrTLS            = &mail.ReadFailure{Code: "tls_failed", Message: "IMAP TLS negotiation or certificate validation failed", Retryable: false}
+	ErrConnection     = &mail.ReadFailure{Code: "connection_failed", Message: "IMAP connection failed", Retryable: true}
+	ErrAuthentication = &mail.ReadFailure{Code: "authentication_failed", Message: "IMAP authentication rejected", Retryable: false}
+	ErrProtocol       = &mail.ReadFailure{Code: "protocol_failed", Message: "IMAP protocol negotiation failed", Retryable: false}
+	ErrCredentials    = &mail.ReadFailure{Code: "credentials_unavailable", Message: "IMAP credential unavailable", Retryable: false}
 )
 
 // Options exposes no means of bypassing certificate or hostname verification.

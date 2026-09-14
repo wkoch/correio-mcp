@@ -160,3 +160,13 @@ armazenados. Consistência por pasta, sem alegar snapshot atômico do servidor.
 M1–M3 concluídas localmente, versão 0.3.0. Verificação persistida obrigatória para publicação;
 recuperação de run_id após resposta perdida. Testes/race, vet, build e scan Go verdes;
 scan não cobre C embutido do SQLite. Instalação e carga real posteriores, fora desta tarefa.
+
+## 14. Falhas individuais de corpos (0.3.4)
+
+SQLite v2 registra falhas por ocorrência; importação continua após erro permanente.
+Retries transitórios limitados a três tentativas entre chamadas, retry explícito,
+contagens disjuntas e consulta paginada por estado. Diagnóstico de corpos separado
+de verificação/publicação. Conteúdo e falha são atualizados atomicamente com FTS.
+EML fornecido analisado localmente: texto declarado UTF-8 contém bytes inválidos;
+manter parser estrito. Testes usam dados sintéticos; nenhuma escrita IMAP autorizada
+ou necessária para esta correção.

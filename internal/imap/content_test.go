@@ -23,6 +23,7 @@ func TestDecodeTextCorpus(t *testing.T) {
 		{"exact", "utf-8", "8bit", "Olá", "Olá", 4, false, false},
 		{"bad charset", "unknown-secret", "8bit", "private", "", 64, false, true},
 		{"bad base64", "utf-8", "base64", "!!!!", "", 64, false, true},
+		{"mislabeled quoted printable", "utf-8", "quoted-printable", "Ol=E1", "", 64, false, true},
 		{"bad utf8", "utf-8", "8bit", "\xff", "", 64, false, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

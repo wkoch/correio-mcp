@@ -21,7 +21,7 @@ func (s *Store) details(ctx context.Context, r *Run) error {
 			return e
 		}
 	}
-	if e := s.db.QueryRowContext(ctx, `SELECT count(*) FROM occurrences o JOIN scopes f ON f.folder=o.folder AND f.run=? AND f.published=1 LEFT JOIN content c ON c.occurrence=o.key WHERE o.account=? AND o.present=1 AND c.occurrence IS NULL`, r.ID, r.Account).Scan(&r.PendingBodies); e != nil {
+	if e := s.bodyDetails(ctx, r); e != nil {
 		return e
 	}
 	rows, e := s.db.QueryContext(ctx, "SELECT occurrence,kind,observed_at FROM changes WHERE run=? ORDER BY rowid LIMIT 201", r.ID)

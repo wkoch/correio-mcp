@@ -111,10 +111,10 @@ func (s *Store) migrate() error {
 	if e := s.db.QueryRow("PRAGMA user_version").Scan(&version); e != nil {
 		return ErrStorage
 	}
-	if version > 1 {
+	if version > 2 {
 		return errors.New("mirror schema newer than this binary")
 	}
-	if version == 1 {
+	if version == 2 {
 		return nil
 	}
 	tx, e := s.db.Begin()
@@ -122,7 +122,13 @@ func (s *Store) migrate() error {
 		return ErrStorage
 	}
 	defer tx.Rollback()
-	_, e = tx.Exec(schema)
+	if version == 0 {
+		_, e = tx.Exec(schema)
+		if e != nil {
+			return e
+		}
+	}
+	_, e = tx.Exec(bodySchema)
 	if e != nil {
 		return fmt.Errorf("mirror migration: %w", e)
 	}
@@ -167,22 +173,26 @@ type Scope struct {
 	Absent    int    `json:"absent_from_folder"`
 }
 type Run struct {
-	Diagnostic           *VerificationDiagnostic `json:"diagnostic,omitempty"`
-	PendingBodies        int                     `json:"pending_bodies"`
-	Differences          []Difference            `json:"differences"`
-	DifferencesTruncated bool                    `json:"differences_truncated"`
-	Ambiguities          []Relation              `json:"ambiguities"`
-	AmbiguitiesTruncated bool                    `json:"ambiguities_truncated"`
-	ID                   string                  `json:"run_id"`
-	Account              string                  `json:"account_id"`
-	State                string                  `json:"state"`
-	Policy               string                  `json:"body_policy"`
-	BodyLimit            int                     `json:"body_limit"`
-	Created              string                  `json:"created_at"`
-	Updated              string                  `json:"updated_at"`
-	Error                string                  `json:"error_code"`
-	Scopes               []Scope                 `json:"scopes"`
-	Strategy             string                  `json:"strategy"`
+	ImportedBodies        int                     `json:"imported_bodies"`
+	FailedBodies          int                     `json:"failed_bodies"`
+	BodyFailures          []BodyFailure           `json:"body_failures"`
+	BodyFailuresTruncated bool                    `json:"body_failures_truncated"`
+	Diagnostic            *VerificationDiagnostic `json:"diagnostic,omitempty"`
+	PendingBodies         int                     `json:"pending_bodies"`
+	Differences           []Difference            `json:"differences"`
+	DifferencesTruncated  bool                    `json:"differences_truncated"`
+	Ambiguities           []Relation              `json:"ambiguities"`
+	AmbiguitiesTruncated  bool                    `json:"ambiguities_truncated"`
+	ID                    string                  `json:"run_id"`
+	Account               string                  `json:"account_id"`
+	State                 string                  `json:"state"`
+	Policy                string                  `json:"body_policy"`
+	BodyLimit             int                     `json:"body_limit"`
+	Created               string                  `json:"created_at"`
+	Updated               string                  `json:"updated_at"`
+	Error                 string                  `json:"error_code"`
+	Scopes                []Scope                 `json:"scopes"`
+	Strategy              string                  `json:"strategy"`
 }
 
 func (s *Store) Start(ctx context.Context, account string, folders []string, policy string, limit int) (Run, error) {

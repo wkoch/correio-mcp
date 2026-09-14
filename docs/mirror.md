@@ -20,7 +20,7 @@ Permissões não equivalem a criptografia: proteção em repouso depende do sist
 (por exemplo, FileVault). Não copie o banco para o repositório.
 
 SQLite embutido por `github.com/mattn/go-sqlite3 v1.14.32`, cgo requerido, FTS4 com
-unicode61. Migração v1 via `PRAGMA user_version` e transação; versão futura é
+unicode61. Migração v2 (falhas de corpos) via `PRAGMA user_version` e transação; versão futura é
 recusada. Não existe API de SQL arbitrário, serviço externo ou telemetria.
 
 ## Ferramentas e execução
@@ -55,7 +55,7 @@ Atualização com importação progressiva de corpos ausentes:
 ```
 
 Continue com `run_id` e `max_bodies:10`, inclusive após inventário `complete`, até
-`pending_bodies:0`. Orçamento de corpos é separado; padrão zero. Corpos existentes,
+`pending_bodies:0`; confira também `failed_bodies`. Orçamento de corpos é separado; padrão zero. Corpos existentes,
 inclusive truncados, não são relidos. Cada corpo é publicado atomicamente após sua
 pasta; falha de corpo não invalida inventário já validado. `body_limit` é imutável
 na execução. Nesta fase não há ferramenta para ampliar corpo truncado em cache;
@@ -242,3 +242,55 @@ versão anteriormente publicada. Logs stderr registram duração, fase e contage
 sem conteúdo de mensagens; incluem tempos de participantes, FTS e relações.
 As consultas de referências expandem JSON antes da busca pelo índice de
 conta/Message-ID, evitando produto entre ocorrências antes da expansão.
+
+
+### Falhas de corpos e recuperação (0.3.4)
+
+Um erro permanente (por exemplo, `invalid_mime`) fica persistido por referência
+conta/pasta/UIDVALIDITY/UID, sem criar conteúdo vazio nem alterar servidor.
+Outras ocorrências avançam no mesmo lote. Reabertura e novos inventários
+preservam falhas; apenas sucesso em PutContent remove o estado, na mesma
+transação do corpo e FTS. Migração SQLite v1 → v2 é transacional e preserva
+inventário, conteúdo e anotações. Binários anteriores recusam schema v2.
+
+`complete` continua significando inventário publicado. Contagens do escopo
+publicado e presente são disjuntas: `imported_bodies`, `pending_bodies`,
+`failed_bodies`. Pendentes incluem falhas transitórias ainda elegíveis.
+`body_failures` mostra até 200 erros com referência, fase `body_import`,
+código original, tentativas e instante. `body_failures_truncated` informa corte;
+`search_local` permite consultar todas as falhas terminais com paginação:
+
+```json
+{"account_id":"work","body_state":"failed","limit":50,"offset":0}
+```
+
+Siga `next_offset`. Resultados incluem `body_state`, `body_error_code` e
+`body_attempts`; filtro também aceita `pending` e `imported`.
+Dados retornados de mensagens permanecem não confiáveis.
+
+Timeout, conexão e leitura indisponível recebem até três tentativas automáticas
+persistidas, uma por ocorrência por chamada, sem loop de rede interno.
+Mensagens nunca tentadas têm prioridade. Cada tentativa consome um item de
+`max_bodies`; esgotado limite de tentativas, ocorrência vira falha terminal.
+Cancelamento não consome tentativa; prazo global encerra lote e registra
+`body_import_timeout`, preservando referência/código em `body_failures`.
+Erros desconhecidos não são repetidos automaticamente nem têm texto bruto salvo.
+
+Depois de corrigir parser/dados ou restabelecer acesso, retry explícito:
+
+```json
+{"account_id":"work","run_id":"ID_RETORNADO","max_bodies":20,"retry_body_failures":true}
+```
+
+Esse argumento permite nova tentativa de falhas dentro do orçamento e reinicia
+o contador das ocorrências tentadas. Não apaga falhas antes de tentar. Omitir
+nas retomadas normais; repetir `true` autoriza novas tentativas explicitamente.
+Política do run deve ser `missing`; run completo pode ser retomado diretamente.
+Não exige abandonar o inventário já publicado.
+
+Investigação local de EML autorizado: multipart e transferência quoted-printable
+aceitos; parte HTML declara UTF-8, porém bytes decodificados são UTF-8 inválidos.
+`invalid_mime` reproduzido no parser atual. Não foi inferido charset alternativo:
+validação estrita preservada. Regressão usa somente conteúdo sintético com
+charset declarado incompatível; arquivo real e identificadores não versionados.
+Isso comprova causa no arquivo fornecido, sem alegar novo teste IMAP/Expresso.

@@ -15,11 +15,18 @@ import (
 )
 
 type localBackend struct {
+	bodyFailure error
 	*fakeReader
 	s    *mirror.Store
 	size int
 }
 
+func (b *localBackend) GetMessage(ctx context.Context, a config.Account, ref mail.Reference, limit int) (mail.MessageContent, error) {
+	if b.bodyFailure != nil && ref.UID == 2 {
+		return mail.MessageContent{}, b.bodyFailure
+	}
+	return mail.MessageContent{MessageSummary: mail.MessageSummary{Reference: ref}, Body: "synthetic body", BodyLimit: limit, Untrusted: true}, nil
+}
 func (b *localBackend) Inventory(_ context.Context, a config.Account, folder, cursor string, limit int) (mirror.InventoryPage, error) {
 	if b.size > 0 {
 		start, _ := strconv.Atoi(cursor)
@@ -142,4 +149,76 @@ func testMirrorMCP(t *testing.T, size int) {
 	call("search_local", map[string]any{"account_id": "test", "limit": 201}, true)
 	call("search_local", map[string]any{"account_id": "test", "sql": "DROP TABLE occurrences"}, true)
 	call("sync_account", map[string]any{"account_id": "other"}, true)
+}
+
+func TestMirrorMCPBodyFailuresAndRetry(t *testing.T) {
+	dir := t.TempDir()
+	os.Chmod(dir, 0700)
+	db, e := mirror.Open(dir)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer db.Close()
+	backend := &localBackend{fakeReader: &fakeReader{}, s: db, size: 3, bodyFailure: &mail.ReadFailure{Code: "invalid_mime", Message: "private"}}
+	server, e := New(testConfig(), backend)
+	if e != nil {
+		t.Fatal(e)
+	}
+	ctx := context.Background()
+	st, ct := mcp.NewInMemoryTransports()
+	ss, e := server.Connect(ctx, st, nil)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer ss.Close()
+	cs, e := mcp.NewClient(&mcp.Implementation{Name: "body-test"}, nil).Connect(ctx, ct, nil)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer cs.Close()
+	call := func(name string, args any, out any) {
+		t.Helper()
+		result, e := cs.CallTool(ctx, &mcp.CallToolParams{Name: name, Arguments: args})
+		if e != nil || result.IsError {
+			t.Fatalf("tool %s: %v %+v", name, e, result)
+		}
+		raw, e := json.Marshal(result.StructuredContent)
+		if e != nil {
+			t.Fatal(e)
+		}
+		if e = json.Unmarshal(raw, out); e != nil {
+			t.Fatal(e)
+		}
+	}
+	var run struct {
+		Data mirror.Run `json:"data"`
+	}
+	q := map[string]any{"account_id": "test", "folders": []string{"INBOX"}, "body_policy": "missing", "max_bodies": 3}
+	for i := 0; i < 10; i++ {
+		call("sync_account", q, &run)
+		q["run_id"] = run.Data.ID
+		if run.Data.State == "complete" {
+			break
+		}
+	}
+	if run.Data.State != "complete" || run.Data.ImportedBodies != 2 || run.Data.FailedBodies != 1 || run.Data.PendingBodies != 0 {
+		t.Fatalf("%+v", run)
+	}
+	call("sync_status", map[string]any{"account_id": "test", "run_id": run.Data.ID}, &run)
+	if len(run.Data.BodyFailures) != 1 || run.Data.BodyFailures[0].Phase != "body_import" || run.Data.BodyFailures[0].Code != "invalid_mime" {
+		t.Fatalf("%+v", run)
+	}
+	var page struct {
+		Data mirror.Page `json:"data"`
+	}
+	call("search_local", map[string]any{"account_id": "test", "body_state": "failed", "limit": 1}, &page)
+	if len(page.Data.Messages) != 1 || page.Data.Messages[0].Reference.UID != 2 {
+		t.Fatalf("%+v", page)
+	}
+	backend.bodyFailure = nil
+	q["retry_body_failures"] = true
+	call("sync_account", q, &run)
+	if run.Data.ImportedBodies != 3 || run.Data.FailedBodies != 0 || len(run.Data.BodyFailures) != 0 {
+		t.Fatalf("%+v", run)
+	}
 }
