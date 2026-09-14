@@ -286,7 +286,7 @@ func (s *Store) Stage(ctx context.Context, run, folder string, items []mail.Mess
 		if m.Reference.Validate() != nil || m.Reference.AccountID != account || m.Reference.Folder != folder || m.Reference.UIDValidity != validity {
 			return ErrIncomplete
 		}
-		if _, e = tx.ExecContext(ctx, "INSERT INTO staging VALUES(?,?,?,?) ON CONFLICT(run,folder,key) DO UPDATE SET summary=excluded.summary", run, folder, key(m.Reference), encode(m)); e != nil {
+		if _, e = tx.ExecContext(ctx, "INSERT INTO staging VALUES(?,?,?,?) ON CONFLICT(run,folder,key) DO UPDATE SET summary=excluded.summary", run, folder, key(m.Reference), encodeSummary(m)); e != nil {
 			return e
 		}
 	}

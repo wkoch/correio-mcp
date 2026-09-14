@@ -158,14 +158,32 @@ Interrupção: reabra mesmo diretório, consulte `sync_status`, retome `run_id`.
 Se perdeu resposta inicial, chame `sync_status` somente com `account_id`: retorna
 execução mais recente, permitindo recuperar ID antes de retomar ou abandonar.
 Erro `scope_changed_restart_required`: em alterações reais, abandone execução e
-inicie novo inventário. Exceção: execuções pausadas pelo falso conflito de fusos
-podem retomar o mesmo checkpoint após instalar o binário corrigido e reiniciar
-o servidor MCP. Consulte `sync_status` e use o mesmo `run_id`, com
-`page_size:100`, `max_pages:2` e `max_bodies:0`. Nenhuma edição do banco é necessária.
-Se houve mudança remota ou cursor obsoleto, abandone e inicie outra execução.
+inicie novo inventário. Após a correção UTF-8, staging de versões anteriores
+também exige abandono e nova coleta: `diagnostic.field=stored_summary_encoding`
+indica ausência de evidência dos bytes originais. Não há migração segura: JSON
+antigo pode ter convertido bytes inválidos distintos no mesmo U+FFFD, inclusive
+indistinguível de um caractere de substituição legítimo. Isso também substitui a
+orientação anterior de retomada direta para staging anterior à correção temporal.
+Dados já publicados e anotações permanecem disponíveis.
+
+Instale o binário corrigido, reinicie o MCP, consulte `sync_status`, abandone o
+`run_id` antigo usando o exemplo abaixo e chame `sync_account` sem `run_id`,
+com o mesmo escopo/política desejados. Para inventário completo sem corpos:
+`{"account_id":"work","mode":"initial","body_policy":"none","max_pages":1}`.
+Retome o novo ID até concluir. Nenhuma edição manual do banco é necessária.
+Staging criado pela versão corrigida permite retomada direta após reabertura.
 
 `Date` e `InternalDate` são comparados por instante (`time.Time.Equal`), incluindo
-após persistência JSON/reabertura; demais campos mantêm comparação estrita.
+após persistência JSON/reabertura. Campos textuais têm representação JSON para
+exibição (UTF-8 inválido vira U+FFFD) e evidência privada `_text_evidence_v1`:
+SHA-256 por campo sobre listas de bytes codificadas sem perda em base64/JSON,
+calculado antes da serialização destrutiva. Verificação exige hashes iguais e
+igualdade dos resumos na representação JSON; nil versus lista vazia continua
+distinto. Assunto, Message-ID, From/To/Cc, In-Reply-To, References, flags e textos
+da referência estão cobertos. Bytes inválidos isolados/consecutivos são tratados
+pelo mesmo encoding/json em coleta e verificação; sequências diferentes continuam
+detectáveis pelos hashes. Evidência fica no banco privado, nunca no diagnóstico
+ou nas respostas de mensagem. Não representa hash do RFC822 original.
 Divergência de resumo retorna `diagnostic.field` e `diagnostic.reference`
 (conta/pasta/UIDVALIDITY/UID), persistidos para `sync_status`, sem valores de
 cabeçalhos ou conteúdo. `reference` indica identidade ausente do staging;

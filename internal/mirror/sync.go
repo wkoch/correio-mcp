@@ -261,11 +261,7 @@ func (s *Store) Advance(ctx context.Context, src Source, a config.Account, q Syn
 					}
 					return fail(err)
 				}
-				var prior mail.MessageSummary
-				if json.Unmarshal([]byte(raw), &prior) != nil {
-					return fail(&VerificationDiagnostic{Field: "stored_summary", Reference: m.Reference})
-				}
-				if field := summaryDifference(prior, m); field != "" {
+				if field := storedSummaryDifference(raw, m); field != "" {
 					return fail(&VerificationDiagnostic{Field: field, Reference: m.Reference})
 				}
 			}
