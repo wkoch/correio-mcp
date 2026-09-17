@@ -294,3 +294,26 @@ aceitos; parte HTML declara UTF-8, porém bytes decodificados são UTF-8 inváli
 validação estrita preservada. Regressão usa somente conteúdo sintético com
 charset declarado incompatível; arquivo real e identificadores não versionados.
 Isso comprova causa no arquivo fornecido, sem alegar novo teste IMAP/Expresso.
+
+## Contagens e agrupamentos locais
+
+`aggregate_local` aceita os filtros de `search_local` e `group_by` opcional:
+`folder`, `sender`, `day` ou `month`. Sem agrupamento retorna apenas totais.
+`limit` (padrão configurado, até 200) e `offset` paginam **grupos**, não mensagens;
+`total` sempre conta todas as ocorrências correspondentes. Totais e grupos vêm
+da mesma transação de leitura. Ordenação: contagem decrescente, valor crescente.
+Dias e meses usam INTERNALDATE UTC, desde inclusivo e antes exclusivo.
+
+Contam-se ocorrências locais, inclusive cópias em pastas distintas, não conversas
+nem mensagens deduplicadas por Message-ID. Ausentes ficam excluídas salvo
+`include_absent=true`. Remetentes são agrupados com `lower()` do SQLite (ASCII),
+contando cada ocorrência uma vez por endereço; vários remetentes podem fazer a
+soma dos grupos superar o total. Valor vazio representa remetente ausente.
+
+`imported_bodies`, `pending_bodies` e `failed_bodies` descrevem os resultados
+correspondentes. Busca textual cobre assuntos e apenas as partes de corpos já
+importadas, possivelmente truncadas: zero não prova ausência no servidor.
+São contagens do espelho publicado, não uma consulta IMAP ao vivo.
+
+Exemplo: `aggregate_local({"account_id":"minha-conta","since":"2026-09-01",
+"before":"2026-10-01","group_by":"sender","limit":10})`.

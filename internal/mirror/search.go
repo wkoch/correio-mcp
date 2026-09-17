@@ -49,53 +49,9 @@ func (s *Store) Search(ctx context.Context, q Query) (Page, error) {
 		q.Limit = 50
 	}
 	out.Limit = q.Limit
-	if mail.ValidateAccountID(q.AccountID) != nil || q.Limit < 1 || q.Limit > 200 || q.Offset < 0 || q.Offset > 100000 || len(q.Text) > 1000 || len(q.From) > 320 || len(q.Recipient) > 320 || len(q.Flag) > 100 {
-		return out, ErrInput
-	}
-	if q.BodyState != "" && q.BodyState != "pending" && q.BodyState != "imported" && q.BodyState != "failed" {
-		return out, ErrInput
-	}
-	where := "o.account=?"
-	args := []any{q.AccountID}
-	const stateSQL = "CASE WHEN c.occurrence IS NOT NULL THEN 'imported' WHEN b.occurrence IS NOT NULL AND (b.retryable=0 OR b.attempts>=3) THEN 'failed' ELSE 'pending' END"
-	if q.BodyState != "" {
-		where += " AND (" + stateSQL + ")=?"
-		args = append(args, q.BodyState)
-	}
-	if !q.IncludeAbsent {
-		where += " AND o.present=1"
-	}
-	if q.Text != "" {
-		tokens := strings.Fields(q.Text)
-		for i, t := range tokens {
-			tokens[i] = "\"" + strings.ReplaceAll(t, "\"", "\"\"") + "\""
-		}
-		where += " AND o.key IN (SELECT key FROM search WHERE search MATCH ?)"
-		args = append(args, strings.Join(tokens, " AND "))
-	}
-	if q.Folder != "" {
-		where += " AND o.folder=?"
-		args = append(args, q.Folder)
-	}
-	for _, f := range []struct{ v, role string }{{q.From, "p.role='from'"}, {q.Recipient, "p.role IN ('to','cc')"}} {
-		if f.v != "" {
-			where += " AND EXISTS(SELECT 1 FROM participants p WHERE p.occurrence=o.key AND " + f.role + " AND p.address=? COLLATE NOCASE)"
-			args = append(args, f.v)
-		}
-	}
-	for _, d := range []struct{ v, op string }{{q.Since, ">="}, {q.Before, "<"}} {
-		if d.v != "" {
-			t, e := time.Parse("2006-01-02", d.v)
-			if e != nil {
-				return out, ErrInput
-			}
-			where += " AND o.internal_date " + d.op + " ?"
-			args = append(args, t.Format("2006-01-02T15:04:05Z"))
-		}
-	}
-	if q.Flag != "" {
-		where += " AND EXISTS(SELECT 1 FROM json_each(json_extract(o.summary,'$.flags')) WHERE value=?)"
-		args = append(args, q.Flag)
+	where, args, err := queryFilter(q)
+	if err != nil {
+		return out, err
 	}
 	args = append(args, q.Limit+1, q.Offset)
 	rows, e := s.db.QueryContext(ctx, `SELECT o.local_id,o.summary,o.present,o.observed_at,f.last_sync,c.occurrence IS NOT NULL,COALESCE(json_extract(c.data,'$.truncated'),0),COALESCE(json_extract(c.data,'$.body_limit'),0),`+stateSQL+`,COALESCE(b.code,''),COALESCE(b.attempts,0) FROM occurrences o JOIN folders f ON f.account=o.account AND f.name=o.folder LEFT JOIN content c ON c.occurrence=o.key LEFT JOIN body_failures b ON b.occurrence=o.key WHERE `+where+` ORDER BY o.internal_date DESC,o.key LIMIT ? OFFSET ?`, args...)
@@ -210,4 +166,57 @@ func (s *Store) Get(ctx context.Context, account, local string) (LocalMessage, e
 func (s *Store) Abandon(ctx context.Context, account, run string) error {
 	_, e := s.db.ExecContext(ctx, "UPDATE runs SET state='abandoned',updated=? WHERE account=? AND id=? AND state='paused'", stamp(), account, run)
 	return e
+}
+
+const stateSQL = "CASE WHEN c.occurrence IS NOT NULL THEN 'imported' WHEN b.occurrence IS NOT NULL AND (b.retryable=0 OR b.attempts>=3) THEN 'failed' ELSE 'pending' END"
+
+func queryFilter(q Query) (string, []any, error) {
+	if mail.ValidateAccountID(q.AccountID) != nil || q.Limit < 1 || q.Limit > 200 || q.Offset < 0 || q.Offset > 100000 || len(q.Text) > 1000 || len(q.From) > 320 || len(q.Recipient) > 320 || len(q.Flag) > 100 {
+		return "", nil, ErrInput
+	}
+	if q.BodyState != "" && q.BodyState != "pending" && q.BodyState != "imported" && q.BodyState != "failed" {
+		return "", nil, ErrInput
+	}
+	where := "o.account=?"
+	args := []any{q.AccountID}
+	if q.BodyState != "" {
+		where += " AND (" + stateSQL + ")=?"
+		args = append(args, q.BodyState)
+	}
+	if !q.IncludeAbsent {
+		where += " AND o.present=1"
+	}
+	if q.Text != "" {
+		tokens := strings.Fields(q.Text)
+		for i, t := range tokens {
+			tokens[i] = "\"" + strings.ReplaceAll(t, "\"", "\"\"") + "\""
+		}
+		where += " AND o.key IN (SELECT key FROM search WHERE search MATCH ?)"
+		args = append(args, strings.Join(tokens, " AND "))
+	}
+	if q.Folder != "" {
+		where += " AND o.folder=?"
+		args = append(args, q.Folder)
+	}
+	for _, f := range []struct{ v, role string }{{q.From, "p.role='from'"}, {q.Recipient, "p.role IN ('to','cc')"}} {
+		if f.v != "" {
+			where += " AND EXISTS(SELECT 1 FROM participants p WHERE p.occurrence=o.key AND " + f.role + " AND p.address=? COLLATE NOCASE)"
+			args = append(args, f.v)
+		}
+	}
+	for _, d := range []struct{ v, op string }{{q.Since, ">="}, {q.Before, "<"}} {
+		if d.v != "" {
+			t, e := time.Parse("2006-01-02", d.v)
+			if e != nil {
+				return "", nil, ErrInput
+			}
+			where += " AND o.internal_date " + d.op + " ?"
+			args = append(args, t.Format("2006-01-02T15:04:05Z"))
+		}
+	}
+	if q.Flag != "" {
+		where += " AND EXISTS(SELECT 1 FROM json_each(json_extract(o.summary,'$.flags')) WHERE value=?)"
+		args = append(args, q.Flag)
+	}
+	return where, args, nil
 }

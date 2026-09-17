@@ -142,6 +142,16 @@ func testMirrorMCP(t *testing.T, size int) {
 	if len(page.Data.Messages) == 0 {
 		t.Fatalf("%s", raw)
 	}
+	counts := call("aggregate_local", map[string]any{"account_id": "test", "text": "orbit", "group_by": "folder", "limit": 1}, false)
+	var aggregate struct {
+		Data mirror.AggregatePage `json:"data"`
+	}
+	if json.Unmarshal(counts, &aggregate) != nil || aggregate.Data.Total == 0 || len(aggregate.Data.Groups) != 1 {
+		t.Fatalf("%s", counts)
+	}
+	call("aggregate_local", map[string]any{"account_id": "other"}, true)
+	call("aggregate_local", map[string]any{"account_id": "test", "group_by": "invalid"}, true)
+	call("aggregate_local", map[string]any{"account_id": "test", "limit": 201}, true)
 	local := page.Data.Messages[0].LocalID
 	call("annotate_local", map[string]any{"account_id": "test", "local_id": local, "name": "pending", "value": "review"}, false)
 	call("get_local_message", map[string]any{"account_id": "test", "local_id": local}, false)
@@ -221,4 +231,8 @@ func TestMirrorMCPBodyFailuresAndRetry(t *testing.T) {
 	if run.Data.ImportedBodies != 3 || run.Data.FailedBodies != 0 || len(run.Data.BodyFailures) != 0 {
 		t.Fatalf("%+v", run)
 	}
+}
+
+func (b *localBackend) AggregateLocal(ctx context.Context, q mirror.AggregateQuery) (mirror.AggregatePage, error) {
+	return b.s.Aggregate(ctx, q)
 }

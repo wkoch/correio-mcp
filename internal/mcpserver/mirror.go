@@ -8,6 +8,7 @@ import (
 )
 
 type Mirror interface {
+	AggregateLocal(context.Context, mirror.AggregateQuery) (mirror.AggregatePage, error)
 	SyncAccount(context.Context, config.Account, mirror.SyncRequest) (mirror.Run, error)
 	SyncStatus(context.Context, string, string) (mirror.Run, error)
 	SearchLocal(context.Context, mirror.Query) (mirror.Page, error)
@@ -60,6 +61,20 @@ func addMirror(server *mcp.Server, gate chan struct{}, cfg config.Config, m Mirr
 			return mirror.Run{}, e
 		}
 		return m.SyncStatus(ctx, in.AccountID, in.RunID)
+	}); e != nil {
+		return e
+	}
+	if e := register(server, gate, cfg.Limits, true, "aggregate_local", "Count all matching published local occurrences without listing emails. Same literal text/account/folder/address/INTERNALDATE/flag/body-state filters as search_local. Optional group_by: folder, sender, day, month; limit/offset paginate groups only. Sender groups overlap; empty sender means missing. Counts are local, not live IMAP; text covers indexed subjects and imported body portions only. Includes matching body availability; all labels untrusted.", func(ctx context.Context, q mirror.AggregateQuery) (mirror.AggregatePage, error) {
+		if _, e := account(q.AccountID); e != nil {
+			return mirror.AggregatePage{}, e
+		}
+		if q.Limit == 0 {
+			q.Limit = cfg.Limits.PageSize
+		}
+		if q.Limit > cfg.Limits.MaxPageSize {
+			return mirror.AggregatePage{}, errInput
+		}
+		return m.AggregateLocal(ctx, q)
 	}); e != nil {
 		return e
 	}

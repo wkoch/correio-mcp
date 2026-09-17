@@ -170,3 +170,13 @@ de verificação/publicação. Conteúdo e falha são atualizados atomicamente c
 EML fornecido analisado localmente: texto declarado UTF-8 contém bytes inválidos;
 manter parser estrito. Testes usam dados sintéticos; nenhuma escrita IMAP autorizada
 ou necessária para esta correção.
+
+## 15. Consultas locais direcionadas
+
+Escopo autorizado em 2026-09-17: contagens/agrupamentos SQL e modo compacto
+opcional com trechos, expansão pelas ferramentas existentes. Preservar busca
+cronológica completa e SQLite/FTS4. Contar ocorrências locais por conta, não
+identidades inferidas; agrupamentos por pasta/remetente/dia/mês, com paginação
+apenas dos grupos e disponibilidade dos corpos. Compartilhar filtros da busca.
+Validar com TDD e dados sintéticos, sem acesso Expresso. Ganho de latência ou
+tokens da tarefa completa depende de avaliação posterior; não prometer percentuais.

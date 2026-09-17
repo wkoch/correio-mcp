@@ -48,3 +48,7 @@ func (r *sessionReader) AnnotateLocal(ctx context.Context, account, local, name,
 		return e == nil, e
 	})
 }
+
+func (r *sessionReader) AggregateLocal(ctx context.Context, q mirror.AggregateQuery) (mirror.AggregatePage, error) {
+	return mirrorCall(ctx, r, func(s *mirror.Store, _ backend) (mirror.AggregatePage, error) { return s.Aggregate(ctx, q) })
+}
