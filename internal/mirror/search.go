@@ -9,6 +9,7 @@ import (
 )
 
 type Query struct {
+	Compact       bool   `json:"compact,omitempty" jsonschema:"Return compact_messages with bounded previews instead of full metadata; expand via get_local_message."`
 	BodyState     string `json:"body_state,omitempty"`
 	AccountID     string `json:"account_id"`
 	Text          string `json:"text,omitempty"`
@@ -37,13 +38,19 @@ type Hit struct {
 	Untrusted  bool   `json:"untrusted"`
 }
 type Page struct {
-	Messages   []Hit  `json:"messages"`
-	NextOffset int    `json:"next_offset"`
-	Limit      int    `json:"limit"`
-	DateBasis  string `json:"date_basis"`
+	CompactMessages []CompactHit `json:"compact_messages,omitempty"`
+	Compact         bool         `json:"compact,omitempty"`
+	Untrusted       bool         `json:"untrusted,omitempty"`
+	Messages        []Hit        `json:"messages"`
+	NextOffset      int          `json:"next_offset"`
+	Limit           int          `json:"limit"`
+	DateBasis       string       `json:"date_basis"`
 }
 
 func (s *Store) Search(ctx context.Context, q Query) (Page, error) {
+	if q.Compact {
+		return s.searchCompact(ctx, q)
+	}
 	out := Page{Messages: []Hit{}, DateBasis: "INTERNALDATE UTC; since inclusive, before exclusive"}
 	if q.Limit == 0 {
 		q.Limit = 50
@@ -191,7 +198,11 @@ func queryFilter(q Query) (string, []any, error) {
 		for i, t := range tokens {
 			tokens[i] = "\"" + strings.ReplaceAll(t, "\"", "\"\"") + "\""
 		}
-		where += " AND o.key IN (SELECT key FROM search WHERE search MATCH ?)"
+		if q.Compact {
+			where += " AND search MATCH ?"
+		} else {
+			where += " AND o.key IN (SELECT key FROM search WHERE search MATCH ?)"
+		}
 		args = append(args, strings.Join(tokens, " AND "))
 	}
 	if q.Folder != "" {

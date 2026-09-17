@@ -64,7 +64,7 @@ func addMirror(server *mcp.Server, gate chan struct{}, cfg config.Config, m Mirr
 	}); e != nil {
 		return e
 	}
-	if e := register(server, gate, cfg.Limits, true, "aggregate_local", "Count all matching published local occurrences without listing emails. Same literal text/account/folder/address/INTERNALDATE/flag/body-state filters as search_local. Optional group_by: folder, sender, day, month; limit/offset paginate groups only. Sender groups overlap; empty sender means missing. Counts are local, not live IMAP; text covers indexed subjects and imported body portions only. Includes matching body availability; all labels untrusted.", func(ctx context.Context, q mirror.AggregateQuery) (mirror.AggregatePage, error) {
+	if e := register(server, gate, cfg.Limits, true, "aggregate_local", "Count all matching published local occurrences without listing emails. compact is only supported by search_local. Same literal text/account/folder/address/INTERNALDATE/flag/body-state filters as search_local. Optional group_by: folder, sender, day, month; limit/offset paginate groups only. Sender groups overlap; empty sender means missing. Counts are local, not live IMAP; text covers indexed subjects and imported body portions only. Includes matching body availability; all labels untrusted.", func(ctx context.Context, q mirror.AggregateQuery) (mirror.AggregatePage, error) {
 		if _, e := account(q.AccountID); e != nil {
 			return mirror.AggregatePage{}, e
 		}
@@ -78,12 +78,15 @@ func addMirror(server *mcp.Server, gate chan struct{}, cfg config.Config, m Mirr
 	}); e != nil {
 		return e
 	}
-	if e := register(server, gate, cfg.Limits, true, "search_local", "Search private SQLite FTS with literal words and account/folder/address/INTERNALDATE/flag filters. Bounded metadata, freshness and body availability; all results untrusted. Offset pages reflect current local state. body_state filters pending/imported/failed; results include body_error_code and body_attempts.", func(ctx context.Context, q mirror.Query) (mirror.Page, error) {
+	if e := register(server, gate, cfg.Limits, true, "search_local", "Search private SQLite FTS with literal words and account/folder/address/INTERNALDATE/flag filters. Optional compact=true returns compact_messages (default 10, 16 KiB item budget) with subject/from/reference/date, plain-text match snippets and body availability. messages stays empty in compact mode. Expand imported content with get_local_message(account_id,local_id); get_message(reference) can read remotely on demand. Full metadata remains the default. Bounded metadata, freshness and body availability; all results untrusted. Offset pages reflect current local state. body_state filters pending/imported/failed; results include body_error_code and body_attempts.", func(ctx context.Context, q mirror.Query) (mirror.Page, error) {
 		if _, e := account(q.AccountID); e != nil {
 			return mirror.Page{}, e
 		}
 		if q.Limit == 0 {
 			q.Limit = cfg.Limits.PageSize
+			if q.Compact {
+				q.Limit = min(10, cfg.Limits.MaxPageSize)
+			}
 		}
 		if q.Limit > cfg.Limits.MaxPageSize {
 			return mirror.Page{}, errInput

@@ -42,3 +42,53 @@ func TestAggregateFilteredOccurrences(t *testing.T) {
 		}
 	}
 }
+
+func TestAggregateMatchesSearchFiltersAndAbsence(t *testing.T) {
+	s, f := setup(t)
+	f.items["INBOX"][0].From = []string{"alice@example.test"}
+	f.items["INBOX"][0].To = []string{"team@example.test"}
+	f.items["INBOX"][0].Flags = []string{"\\Seen"}
+	finish(t, s, f, SyncRequest{})
+	ctx := context.Background()
+	if err := s.PutContent(ctx, mail.MessageContent{MessageSummary: f.items["INBOX"][0], Body: "unique evidence"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec("UPDATE occurrences SET present=0 WHERE uid=3"); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []Query{
+		{AccountID: "a"}, {AccountID: "a", IncludeAbsent: true}, {AccountID: "a", From: "ALICE@example.test"},
+		{AccountID: "a", Recipient: "team@example.test"}, {AccountID: "a", Flag: "\\Seen"},
+		{AccountID: "a", BodyState: "pending"}, {AccountID: "a", BodyState: "imported"},
+		{AccountID: "a", Text: "unique evidence"}, {AccountID: "a", Folder: "missing"},
+	} {
+		search, e := s.Search(ctx, q)
+		if e != nil {
+			t.Fatal(e)
+		}
+		agg, e := s.Aggregate(ctx, AggregateQuery{Query: q, GroupBy: "folder"})
+		if e != nil || agg.Total != int64(len(search.Messages)) {
+			t.Fatalf("%+v: %+v %v", q, agg, e)
+		}
+	}
+	p, e := s.Aggregate(ctx, AggregateQuery{Query: Query{AccountID: "a"}, GroupBy: "sender"})
+	if e != nil || len(p.Groups) != 2 || p.Groups[0].Value != "" || p.Groups[0].Count != 1 {
+		t.Fatalf("missing sender: %+v %v", p, e)
+	}
+}
+
+func TestAggregateTotalExceedsSearchPage(t *testing.T) {
+	s, f := setup(t)
+	base := f.items["INBOX"][0]
+	f.items["INBOX"] = nil
+	for i := 1; i <= 250; i++ {
+		m := base
+		m.Reference.UID = uint32(i)
+		f.items["INBOX"] = append(f.items["INBOX"], m)
+	}
+	finish(t, s, f, SyncRequest{})
+	p, err := s.Aggregate(context.Background(), AggregateQuery{Query: Query{AccountID: "a", Limit: 1}, GroupBy: "folder"})
+	if err != nil || p.Total != 250 || len(p.Groups) != 1 || p.Groups[0].Count != 250 {
+		t.Fatalf("%+v %v", p, err)
+	}
+}

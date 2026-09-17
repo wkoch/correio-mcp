@@ -54,7 +54,7 @@ type output[T any] struct {
 	Error *toolError `json:"error,omitempty"`
 }
 
-const Version = "0.3.4"
+const Version = "0.4.0"
 
 var ErrConfigurationChanged = errors.New("configuration changed")
 

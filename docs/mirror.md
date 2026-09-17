@@ -317,3 +317,33 @@ São contagens do espelho publicado, não uma consulta IMAP ao vivo.
 
 Exemplo: `aggregate_local({"account_id":"minha-conta","since":"2026-09-01",
 "before":"2026-10-01","group_by":"sender","limit":10})`.
+
+## Busca compacta opcional
+
+`search_local` mantém a resposta completa por padrão. Com `compact=true`, retorna
+`compact_messages` e `messages: []`; `compact: true` também identifica uma página
+vazia (nesse caso `compact_messages` pode ser omitido). Padrão de 10 itens,
+respeitando o máximo configurado; `limit` explícito continua limitado a 200.
+
+Cada item inclui `local_id`, referência IMAP completa, assunto (até 160 caracteres
+Unicode), até três remetentes (320 caracteres cada), INTERNALDATE, presença,
+última sincronização válida, estado do corpo e truncamento do conteúdo importado.
+Com `text`, `snippet` vem do FTS4 próximo das correspondências, sem marcação HTML,
+até 24 tokens FTS e 320 caracteres Unicode. Sem `text`, não há trecho de corpo.
+`preview_truncated` sinaliza cortes no assunto/remetentes/trecho; `truncated`
+descreve o corpo armazenado, não o tamanho da prévia. Trecho é evidência parcial,
+não resumo nem garantia de conter todo o contexto; todos os dados são não confiáveis.
+
+O array de itens serializado tem orçamento de 16 KiB (fora o envelope fixo da
+página), inclusive escapes JSON. Ao atingir orçamento ou limite, `next_offset`
+continua após o último item devolvido. A ordenação permanece INTERNALDATE
+decrescente e chave da ocorrência; páginas refletem o estado local atual.
+
+Expansão: `get_local_message` com `account_id` e `local_id` lê conteúdo já
+armazenado. Se o corpo estiver pendente/falho, a referência permite leitura
+remota explícita por `get_message`; a busca compacta não consulta IMAP nem
+importa corpos automaticamente. `aggregate_local` não aceita `compact=true`.
+
+Exemplo: `search_local({"account_id":"minha-conta","text":"renovação",
+"compact":true,"limit":5})`, seguido de
+`get_local_message({"account_id":"minha-conta","local_id":"ID-retornado"})`.

@@ -152,6 +152,18 @@ func testMirrorMCP(t *testing.T, size int) {
 	call("aggregate_local", map[string]any{"account_id": "other"}, true)
 	call("aggregate_local", map[string]any{"account_id": "test", "group_by": "invalid"}, true)
 	call("aggregate_local", map[string]any{"account_id": "test", "limit": 201}, true)
+	compactRaw := call("search_local", map[string]any{"account_id": "test", "text": "orbit", "compact": true}, false)
+	var compact struct {
+		Data mirror.Page `json:"data"`
+	}
+	if json.Unmarshal(compactRaw, &compact) != nil || !compact.Data.Compact || !compact.Data.Untrusted || len(compact.Data.CompactMessages) == 0 || len(compact.Data.Messages) != 0 || compact.Data.Limit != 10 {
+		t.Fatalf("%s", compactRaw)
+	}
+	if compact.Data.CompactMessages[0].LocalID != page.Data.Messages[0].LocalID {
+		t.Fatal("compact identity changed")
+	}
+	call("get_local_message", map[string]any{"account_id": "test", "local_id": compact.Data.CompactMessages[0].LocalID}, false)
+	call("aggregate_local", map[string]any{"account_id": "test", "compact": true}, true)
 	local := page.Data.Messages[0].LocalID
 	call("annotate_local", map[string]any{"account_id": "test", "local_id": local, "name": "pending", "value": "review"}, false)
 	call("get_local_message", map[string]any{"account_id": "test", "local_id": local}, false)

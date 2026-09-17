@@ -29,6 +29,9 @@ const occurrenceJoins = ` FROM occurrences o JOIN folders f ON f.account=o.accou
 // Aggregate counts published local occurrences, not inferred message identities.
 // Totals and the group page share one read transaction.
 func (s *Store) Aggregate(ctx context.Context, q AggregateQuery) (AggregatePage, error) {
+	if q.Compact {
+		return AggregatePage{}, ErrInput
+	}
 	if q.Limit == 0 {
 		q.Limit = 50
 	}

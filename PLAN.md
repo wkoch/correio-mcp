@@ -180,3 +180,11 @@ identidades inferidas; agrupamentos por pasta/remetente/dia/mês, com paginaçã
 apenas dos grupos e disponibilidade dos corpos. Compartilhar filtros da busca.
 Validar com TDD e dados sintéticos, sem acesso Expresso. Ganho de latência ou
 tokens da tarefa completa depende de avaliação posterior; não prometer percentuais.
+
+Implementadas na versão 0.4.0: `aggregate_local` e `search_local(compact=true)`.
+Modo completo preservado; compacto padrão 10, array de itens até 16 KiB,
+prévias Unicode limitadas e trechos FTS4, expansão por local_id/referência.
+RED: APIs ausentes, ferramenta desconhecida e versão anterior no teste stdio.
+GREEN: testes gerais/race/vet/build, contratos MCP e paginação sem perda sob
+orçamento. Fixture com cabeçalhos extensos: JSON compacto 733 bytes, completo
+2.441 bytes; não equivale a benchmark de tokens ou latência em e-mails reais.
